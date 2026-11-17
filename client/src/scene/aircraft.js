@@ -1,3 +1,4 @@
+
 // Procedural aircraft that follow the shared timeline. Swap makePlane() for a
 // GLB loader to use real models; origin = ground contact, nose along +z.
 import * as THREE from 'three';
@@ -5,25 +6,36 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { AIRCRAFT, REMOTE_STAND, aircraftState } from './../../../shared/timeline.js';
 import { APRON } from '../../../shared/config.js';
 import { glowSprite, canvasTexture } from './textures.js';
+import { assetUrl } from '../api.js';
 
 // Fuselage textures: u runs around the cylinder (sides at u=0.25 / 0.75),
 // v runs along its length.
 function cabinTextures(seed) {
-  let r = seed * 99 + 7; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  let r = seed * 99 + 7;
+  const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
   const lit = [];
+
   for (let y = 20; y < 500; y += 12) lit.push(rnd() < 0.8);
+
   const draw = (night) => (g, w, h) => {
-    g.fillStyle = night ? '#000' : '#eeeeea'; g.fillRect(0, 0, w, h);
+    g.fillStyle = night ? '#000' : '#eeeeea';
+    g.fillRect(0, 0, w, h);
+
     let i = 0;
     for (let y = 20; y < h - 30; y += 12, i++) {
       if (y > h - 70) continue; // no windows near the cockpit end
+
       for (const cx of [0.25, 0.75]) {
         g.fillStyle = night ? (lit[i] ? '#ffd890' : '#000') : '#2a2f36';
         g.fillRect(cx * w - 3 + (cx < 0.5 ? -4 : 4), y, 6, 7);
       }
     }
   };
-  return { map: canvasTexture(256, 512, draw(false)), emissive: canvasTexture(256, 512, draw(true)) };
+
+  return {
+    map: canvasTexture(256, 512, draw(false)),
+    emissive: canvasTexture(256, 512, draw(true))
+  };
 }
 
 const LIVERIES = [
@@ -33,10 +45,19 @@ const LIVERIES = [
   { tail: 0xd9a441, stripe: 0x5b5b5b },
   { tail: 0x6b6f73, stripe: 0x6b6f73 },
 ];
+
 const glow = glowSprite();
 
 function light(color, size) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const s = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glow,
+      color,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    })
+  );
   s.scale.set(size, size, 1);
   return s;
 }
@@ -44,98 +65,298 @@ function light(color, size) {
 export function makePlane(liveryIdx = 0) {
   const lv = LIVERIES[liveryIdx % LIVERIES.length];
   const g = new THREE.Group();
-  const body = new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.45, metalness: 0.1 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: lv.tail, roughness: 0.5 });
-  const grey = new THREE.MeshStandardMaterial({ color: 0x9a9fa5, roughness: 0.5, metalness: 0.4 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x222428, roughness: 0.6 });
-  const { map: winMap, emissive: winEm } = cabinTextures(liveryIdx);
-  const cabin = new THREE.MeshStandardMaterial({ map: winMap, roughness: 0.45, emissive: 0xffffff, emissiveMap: winEm, emissiveIntensity: 0 });
-  const R = 2.0, LEN = 30, Y = 3.4;
-  const fus = new THREE.Mesh(new THREE.CylinderGeometry(R, R, LEN, 24, 1, true), [cabin]);
-  fus.rotation.x = Math.PI / 2; fus.position.y = Y; g.add(fus);
-  // windows band on the fuselage: an overlay cylinder slice, using the strip texture
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(R, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), body);
-  nose.rotation.x = Math.PI / 2; nose.scale.set(1, 1.6, 1); nose.position.set(0, Y, LEN / 2); g.add(nose);
-  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(R * 0.7, 16, 8, -0.9, 1.8, 0.9, 0.5), dark);
-  cockpit.position.set(0, Y + 0.25, LEN / 2 + 1.2); cockpit.rotation.x = -0.2; g.add(cockpit);
-  const tailCone = new THREE.Mesh(new THREE.CylinderGeometry(R, 0.4, 9, 24, 1, true), body);
-  tailCone.rotation.x = -Math.PI / 2; tailCone.position.set(0, Y + 0.7, -LEN / 2 - 4.5);
-  tailCone.geometry.translate(0, 0, 0); g.add(tailCone);
-  // wings (swept), from an extruded outline
-  const wingShape = new THREE.Shape();
-  wingShape.moveTo(0, 3.2); wingShape.lineTo(16.5, -4.8); wingShape.lineTo(16.5, -6.4); wingShape.lineTo(0, -3.5); wingShape.closePath();
-  const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.35, bevelEnabled: false });
-  wingGeo.rotateX(Math.PI / 2);
-  for (const side of [1, -1]) {
-    const w = new THREE.Mesh(wingGeo, body); w.scale.x = side; w.position.set(0, Y - 1.1, 0); w.rotation.z = side * 0.06; g.add(w);
-    const eng = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.95, 4.2, 18), grey);
-    eng.rotation.x = Math.PI / 2; eng.position.set(side * 6, Y - 2.4, 2.6); g.add(eng);
-    const inlet = new THREE.Mesh(new THREE.CircleGeometry(1.0, 18), dark); inlet.position.set(side * 6, Y - 2.4, 4.72); g.add(inlet);
-  }
-  const hShape = new THREE.Shape(); hShape.moveTo(0, 1.8); hShape.lineTo(6.5, -2.0); hShape.lineTo(6.5, -3.0); hShape.lineTo(0, -2.2); hShape.closePath();
-  const hGeo = new THREE.ExtrudeGeometry(hShape, { depth: 0.2, bevelEnabled: false }); hGeo.rotateX(Math.PI / 2);
-  for (const side of [1, -1]) { const h = new THREE.Mesh(hGeo, body); h.scale.x = side; h.position.set(0, Y + 0.9, -LEN / 2 - 5); g.add(h); }
-  const fShape = new THREE.Shape(); fShape.moveTo(0, 0); fShape.lineTo(-7, 0); fShape.lineTo(-10.5, 7.5); fShape.lineTo(-7.8, 7.5); fShape.closePath();
-  const fin = new THREE.Mesh(new THREE.ExtrudeGeometry(fShape, { depth: 0.3, bevelEnabled: false }), tailMat);
-  fin.rotation.y = Math.PI / 2; fin.position.set(0.15, Y + 1.2, -LEN / 2 + 0.5); g.add(fin);
-  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.02, R + 0.02, LEN * 0.95, 24, 1, true, Math.PI * 0.55, Math.PI * 0.9),
-    new THREE.MeshStandardMaterial({ color: lv.stripe, roughness: 0.5 }));
-  stripe.rotation.x = Math.PI / 2; stripe.rotation.y = 0; stripe.position.y = Y; g.add(stripe);
-  // gear
-  for (const [x, z] of [[0, LEN / 2 - 1], [2.6, -1], [-2.6, -1]]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, Y - R + 0.1, 6), grey); leg.position.set(x, (Y - R) / 2, z); g.add(leg);
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.5, 12), dark); wheel.rotation.z = Math.PI / 2; wheel.position.set(x, 0.5, z); g.add(wheel);
-  }
-  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 
-  // lights
+  const body = new THREE.MeshStandardMaterial({
+    color: 0xeeeeea,
+    roughness: 0.45,
+    metalness: 0.1
+  });
+  const tailMat = new THREE.MeshStandardMaterial({
+    color: lv.tail,
+    roughness: 0.5
+  });
+  const grey = new THREE.MeshStandardMaterial({
+    color: 0x9a9fa5,
+    roughness: 0.5,
+    metalness: 0.4
+  });
+  const dark = new THREE.MeshStandardMaterial({
+    color: 0x222428,
+    roughness: 0.6
+  });
+
+  const { map: winMap, emissive: winEm } = cabinTextures(liveryIdx);
+  const cabin = new THREE.MeshStandardMaterial({
+    map: winMap,
+    roughness: 0.45,
+    emissive: 0xffffff,
+    emissiveMap: winEm,
+    emissiveIntensity: 0
+  });
+
+  const R = 2.0, LEN = 30, Y = 3.4;
+
+  const fus = new THREE.Mesh(
+    new THREE.CylinderGeometry(R, R, LEN, 24, 1, true),
+    [cabin]
+  );
+  fus.rotation.x = Math.PI / 2;
+  fus.position.y = Y;
+  g.add(fus);
+
+  // Windows band on the fuselage: an overlay cylinder slice, using the strip texture
+  const nose = new THREE.Mesh(
+    new THREE.SphereGeometry(R, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+    body
+  );
+  nose.rotation.x = Math.PI / 2;
+  nose.scale.set(1, 1.6, 1);
+  nose.position.set(0, Y, LEN / 2);
+  g.add(nose);
+
+  const cockpit = new THREE.Mesh(
+    new THREE.SphereGeometry(R * 0.7, 16, 8, -0.9, 1.8, 0.9, 0.5),
+    dark
+  );
+  cockpit.position.set(0, Y + 0.25, LEN / 2 + 1.2);
+  cockpit.rotation.x = -0.2;
+  g.add(cockpit);
+
+  const tailCone = new THREE.Mesh(
+    new THREE.CylinderGeometry(R, 0.4, 9, 24, 1, true),
+    body
+  );
+  tailCone.rotation.x = -Math.PI / 2;
+  tailCone.position.set(0, Y + 0.7, -LEN / 2 - 4.5);
+  tailCone.geometry.translate(0, 0, 0);
+  g.add(tailCone);
+
+  // Wings (swept), from an extruded outline
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0, 3.2);
+  wingShape.lineTo(16.5, -4.8);
+  wingShape.lineTo(16.5, -6.4);
+  wingShape.lineTo(0, -3.5);
+  wingShape.closePath();
+
+  const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+    depth: 0.35,
+    bevelEnabled: false
+  });
+  wingGeo.rotateX(Math.PI / 2);
+
+  for (const side of [1, -1]) {
+    const w = new THREE.Mesh(wingGeo, body);
+    w.scale.x = side;
+    w.position.set(0, Y - 1.1, 0);
+    w.rotation.z = side * 0.06;
+    g.add(w);
+
+    const eng = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 0.95, 4.2, 18),
+      grey
+    );
+    eng.rotation.x = Math.PI / 2;
+    eng.position.set(side * 6, Y - 2.4, 2.6);
+    g.add(eng);
+
+    const inlet = new THREE.Mesh(
+      new THREE.CircleGeometry(1.0, 18),
+      dark
+    );
+    inlet.position.set(side * 6, Y - 2.4, 4.72);
+    g.add(inlet);
+  }
+
+  const hShape = new THREE.Shape();
+  hShape.moveTo(0, 1.8);
+  hShape.lineTo(6.5, -2.0);
+  hShape.lineTo(6.5, -3.0);
+  hShape.lineTo(0, -2.2);
+  hShape.closePath();
+
+  const hGeo = new THREE.ExtrudeGeometry(hShape, {
+    depth: 0.2,
+    bevelEnabled: false
+  });
+  hGeo.rotateX(Math.PI / 2);
+
+  for (const side of [1, -1]) {
+    const h = new THREE.Mesh(hGeo, body);
+    h.scale.x = side;
+    h.position.set(0, Y + 0.9, -LEN / 2 - 5);
+    g.add(h);
+  }
+
+  const fShape = new THREE.Shape();
+  fShape.moveTo(0, 0);
+  fShape.lineTo(-7, 0);
+  fShape.lineTo(-10.5, 7.5);
+  fShape.lineTo(-7.8, 7.5);
+  fShape.closePath();
+
+  const fin = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(fShape, {
+      depth: 0.3,
+      bevelEnabled: false
+    }),
+    tailMat
+  );
+  fin.rotation.y = Math.PI / 2;
+  fin.position.set(0.15, Y + 1.2, -LEN / 2 + 0.5);
+  g.add(fin);
+
+  const stripe = new THREE.Mesh(
+    new THREE.CylinderGeometry(
+      R + 0.02,
+      R + 0.02,
+      LEN * 0.95,
+      24,
+      1,
+      true,
+      Math.PI * 0.55,
+      Math.PI * 0.9
+    ),
+    new THREE.MeshStandardMaterial({
+      color: lv.stripe,
+      roughness: 0.5
+    })
+  );
+  stripe.rotation.x = Math.PI / 2;
+  stripe.rotation.y = 0;
+  stripe.position.y = Y;
+  g.add(stripe);
+
+  // Gear
+  for (const [x, z] of [[0, LEN / 2 - 1], [2.6, -1], [-2.6, -1]]) {
+    const leg = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.15, 0.15, Y - R + 0.1, 6),
+      grey
+    );
+    leg.position.set(x, (Y - R) / 2, z);
+    g.add(leg);
+
+    const wheel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.5, 0.5, 0.5, 12),
+      dark
+    );
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(x, 0.5, z);
+    g.add(wheel);
+  }
+
+  g.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+
+  // Lights
   const lights = {
-    left: light(0xff2a20, 3), right: light(0x30ff60, 3), tail: light(0xffffff, 2.5),
-    beacon: light(0xff3020, 3.5), beacon2: light(0xff3020, 3), strobeL: light(0xffffff, 5), strobeR: light(0xffffff, 5),
+    left: light(0xff2a20, 3),
+    right: light(0x30ff60, 3),
+    tail: light(0xffffff, 2.5),
+    beacon: light(0xff3020, 3.5),
+    beacon2: light(0xff3020, 3),
+    strobeL: light(0xffffff, 5),
+    strobeR: light(0xffffff, 5),
     landing: light(0xfff4dc, 14),
   };
-  lights.left.position.set(-16.3, Y - 0.3, -5.4); lights.strobeL.position.copy(lights.left.position);
-  lights.right.position.set(16.3, Y - 0.3, -5.4); lights.strobeR.position.copy(lights.right.position);
+
+  lights.left.position.set(-16.3, Y - 0.3, -5.4);
+  lights.strobeL.position.copy(lights.left.position);
+  lights.right.position.set(16.3, Y - 0.3, -5.4);
+  lights.strobeR.position.copy(lights.right.position);
   lights.tail.position.set(0, Y + 0.7, -LEN / 2 - 9);
-  lights.beacon.position.set(0, Y + R + 0.2, 0); lights.beacon2.position.set(0, Y - R - 0.2, -3);
+  lights.beacon.position.set(0, Y + R + 0.2, 0);
+  lights.beacon2.position.set(0, Y - R - 0.2, -3);
   lights.landing.position.set(0, Y - 1.2, LEN / 2 + 2.5);
+
   Object.values(lights).forEach((l) => g.add(l));
+
   return { group: g, lights, cabin };
 }
 
 // ------------------------------------------------------------------ open-source jet model
 // "Jet airplane" by weirdybeardyman (OpenGameArt, CC0), converted to glTF with gear
 // up and gear down. Nose along +x, about half real size in the source file.
-const JET_URLS = { down: '/models/aircraft/jet_gear_down.glb', up: '/models/aircraft/jet_gear_up.glb' };
+
+const JET_URLS = {
+  down: 'models/aircraft/jet_gear_down.glb',
+  up: 'models/aircraft/jet_gear_up.glb'
+};
+
 const JET_LENGTH = 39; // metres, roughly a narrow-body airliner
-const ENGINE_TINTS = [0x9aa0a6, 0x2f5560, 0xb5523b, 0x3d3f6b, 0x6b6f73];
+const ENGINE_TINTS = [
+  0x9aa0a6,
+  0x2f5560,
+  0xb5523b,
+  0x3d3f6b,
+  0x6b6f73
+];
 
 let jetPromise = null;
+
 function loadJet() {
   if (!jetPromise) {
     const loader = new GLTFLoader();
-    jetPromise = Promise.all([loader.loadAsync(JET_URLS.down), loader.loadAsync(JET_URLS.up)])
-      .then(([down, up]) => ({ down: down.scene, up: up.scene }))
-      .catch((e) => { console.warn('Aircraft models unavailable, keeping the built-in planes.', e); return null; });
+
+    jetPromise = Promise.all([
+      loader.loadAsync(assetUrl(JET_URLS.down)),
+      loader.loadAsync(assetUrl(JET_URLS.up))
+    ])
+      .then(([down, up]) => ({
+        down: down.scene,
+        up: up.scene
+      }))
+      .catch((e) => {
+        console.warn(
+          'Aircraft models unavailable, keeping the built-in planes.',
+          e
+        );
+        return null;
+      });
   }
+
   return jetPromise;
 }
 
 /** Night window glow: an emissive map lit only where the texture has window pixels. */
 const windowMaps = new WeakMap();
+
 function windowEmissive(tex) {
   if (windowMaps.has(tex)) return windowMaps.get(tex);
+
   const img = tex.image;
-  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+
   const d = g.getImageData(0, 0, c.width, c.height);
+
   for (let i = 0; i < d.data.length; i += 4) {
-    const r = d.data[i], gg = d.data[i + 1], b = d.data[i + 2];
-    const win = b > r + 15 && r < 110 && gg < 120; // the dark blue window and door shapes
-    d.data[i] = win ? 255 : 0; d.data[i + 1] = win ? 214 : 0; d.data[i + 2] = win ? 140 : 0; d.data[i + 3] = 255;
+    const r = d.data[i];
+    const gg = d.data[i + 1];
+    const b = d.data[i + 2];
+
+    const win = b > r + 15 && r < 110 && gg < 120;
+
+    d.data[i] = win ? 255 : 0;
+    d.data[i + 1] = win ? 214 : 0;
+    d.data[i + 2] = win ? 140 : 0;
+    d.data[i + 3] = 255;
   }
+
   g.putImageData(d, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = tex.flipY;
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.flipY = tex.flipY;
+
   windowMaps.set(tex, t);
   return t;
 }
@@ -144,121 +365,235 @@ function windowEmissive(tex) {
 function makeJetPlane(models, liveryIdx) {
   const g = new THREE.Group();
   const cabinMats = [];
+
   const prep = (src) => {
     const m = src.clone(true);
-    m.rotation.y = -Math.PI / 2;                 // nose from +x to +z
+    m.rotation.y = -Math.PI / 2; // nose from +x to +z
+
     m.traverse((o) => {
       if (!o.isMesh) return;
-      o.castShadow = true; o.receiveShadow = true;
+
+      o.castShadow = true;
+      o.receiveShadow = true;
       o.material = o.material.clone();
+
       if (o.material.map) {
         o.material.emissive = new THREE.Color(0xffffff);
         o.material.emissiveMap = windowEmissive(o.material.map);
         o.material.emissiveIntensity = 0;
         cabinMats.push(o.material);
       }
-      if (/^Engine$/i.test(o.material.name)) o.material.color.setHex(ENGINE_TINTS[liveryIdx % ENGINE_TINTS.length]);
+
+      if (/^Engine$/i.test(o.material.name)) {
+        o.material.color.setHex(
+          ENGINE_TINTS[liveryIdx % ENGINE_TINTS.length]
+        );
+      }
     });
+
     return m;
   };
-  const down = prep(models.down), up = prep(models.up);
-  const holder = new THREE.Group(); holder.add(down, up); g.add(holder);
-  // scale to airliner length and stand the gear-down version on the ground
+
+  const down = prep(models.down);
+  const up = prep(models.up);
+
+  const holder = new THREE.Group();
+  holder.add(down, up);
+  g.add(holder);
+
+  // Scale to airliner length and stand the gear-down version on the ground
   const box = new THREE.Box3().setFromObject(down);
   const k = JET_LENGTH / (box.max.z - box.min.z);
+
   holder.scale.setScalar(k);
   holder.position.y = -box.min.y * k;
   holder.updateMatrixWorld(true);
+
   up.visible = false;
 
-  // light positions from the model's own extremes
-  const ext = { left: null, right: null, nose: null, tail: null, top: null };
+  // Light positions from the model's own extremes
+  const ext = {
+    left: null,
+    right: null,
+    nose: null,
+    tail: null,
+    top: null
+  };
+
   const v = new THREE.Vector3();
+
   down.traverse((o) => {
     if (!o.isMesh) return;
+
     const pos = o.geometry.attributes.position;
+
     for (let i = 0; i < pos.count; i += 3) {
       v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
       g.worldToLocal(v);
+
       if (!ext.left || v.x < ext.left.x) ext.left = v.clone();
       if (!ext.right || v.x > ext.right.x) ext.right = v.clone();
       if (!ext.nose || v.z > ext.nose.z) ext.nose = v.clone();
       if (!ext.tail || v.z < ext.tail.z) ext.tail = v.clone();
-      if (Math.abs(v.x) < 0.6 && Math.abs(v.z) < 3 && (!ext.top || v.y > ext.top.y)) ext.top = v.clone();
+
+      if (
+        Math.abs(v.x) < 0.6 &&
+        Math.abs(v.z) < 3 &&
+        (!ext.top || v.y > ext.top.y)
+      ) {
+        ext.top = v.clone();
+      }
     }
   });
+
   const lights = {
-    left: light(0xff2a20, 3), right: light(0x30ff60, 3), tail: light(0xffffff, 2.5),
-    beacon: light(0xff3020, 3.5), beacon2: light(0xff3020, 3), strobeL: light(0xffffff, 5), strobeR: light(0xffffff, 5),
+    left: light(0xff2a20, 3),
+    right: light(0x30ff60, 3),
+    tail: light(0xffffff, 2.5),
+    beacon: light(0xff3020, 3.5),
+    beacon2: light(0xff3020, 3),
+    strobeL: light(0xffffff, 5),
+    strobeR: light(0xffffff, 5),
     landing: light(0xfff4dc, 14),
   };
+
   // +x is the plane's left (nose along +z), so the red light goes on +x
-  lights.left.position.copy(ext.right); lights.strobeL.position.copy(ext.right);
-  lights.right.position.copy(ext.left); lights.strobeR.position.copy(ext.left);
+  lights.left.position.copy(ext.right);
+  lights.strobeL.position.copy(ext.right);
+  lights.right.position.copy(ext.left);
+  lights.strobeR.position.copy(ext.left);
   lights.tail.position.copy(ext.tail);
-  lights.beacon.position.copy(ext.top || new THREE.Vector3(0, 6, 0)).add(new THREE.Vector3(0, 0.15, 0));
+  lights.beacon.position.copy(
+    ext.top || new THREE.Vector3(0, 6, 0)
+  ).add(new THREE.Vector3(0, 0.15, 0));
   lights.beacon2.position.set(0, 1.4, -2);
   lights.landing.position.copy(ext.nose).add(new THREE.Vector3(0, -1.2, 0.8));
+
   Object.values(lights).forEach((l) => g.add(l));
-  return { group: g, lights, cabinMats, gear: { down, up } };
+
+  return {
+    group: g,
+    lights,
+    cabinMats,
+    gear: { down, up }
+  };
 }
 
 export function buildAircraft(scene) {
-  const withCabin = (pl) => ({ ...pl, cabinMats: pl.cabinMats || [pl.cabin] });
-  const planes = AIRCRAFT.map((def) => ({ def, ...withCabin(makePlane(def.livery)) }));
+  const withCabin = (pl) => ({
+    ...pl,
+    cabinMats: pl.cabinMats || [pl.cabin]
+  });
+
+  const planes = AIRCRAFT.map((def) => ({
+    def,
+    ...withCabin(makePlane(def.livery))
+  }));
+
   for (const p of planes) scene.add(p.group);
+
   let remote = withCabin(makePlane(4));
+
   const placeRemote = () => {
-    remote.group.position.set(REMOTE_STAND.x, APRON.groundY, REMOTE_STAND.z);
+    remote.group.position.set(
+      REMOTE_STAND.x,
+      APRON.groundY,
+      REMOTE_STAND.z
+    );
     remote.group.rotation.y = REMOTE_STAND.yaw;
-    Object.values(remote.lights).forEach((l) => { l.visible = false; });
+
+    Object.values(remote.lights).forEach((l) => {
+      l.visible = false;
+    });
+
     scene.add(remote.group);
   };
+
   placeRemote();
+
   // Swap in the open-source jet model once it has loaded.
   loadJet().then((models) => {
     if (!models) return;
+
     for (const p of planes) {
       const j = makeJetPlane(models, p.def.livery);
+
       j.group.visible = p.group.visible;
       scene.remove(p.group);
       Object.assign(p, j);
       scene.add(p.group);
     }
+
     scene.remove(remote.group);
     remote = makeJetPlane(models, 4);
     placeRemote();
   });
+
   const listener = new THREE.Vector3(0, 1.6, 5);
   const audioStates = [];
 
   function update(nowMs, clock, env, time) {
     audioStates.length = 0;
     const n = env.lightsOn;
+
     for (const p of planes) {
       const s = aircraftState(p.def, nowMs, clock);
+
       p.group.visible = s.visible;
       if (!s.visible) continue;
+
       p.group.position.set(s.x, s.y, s.z);
       p.group.rotation.set(-s.pitch, s.yaw, 0, 'YXZ');
+
       const running = s.phase !== 'parked' && s.phase !== 'away';
       const L = p.lights;
       const navOn = running || n > 0.3;
+
       L.left.visible = L.right.visible = L.tail.visible = navOn;
+
       const beacon = running && (time * 1.1) % 1 < 0.12;
       L.beacon.visible = L.beacon2.visible = beacon;
-      const onRunway = ['landing', 'rollout', 'takeoff', 'climb', 'holding'].includes(s.phase);
+
+      const onRunway = [
+        'landing',
+        'rollout',
+        'takeoff',
+        'climb',
+        'holding'
+      ].includes(s.phase);
+
       const strobe = onRunway && (time * 0.9) % 1 < 0.05;
       L.strobeL.visible = L.strobeR.visible = strobe;
       L.landing.visible = s.landingLights;
       L.landing.material.opacity = 0.25 + n * 0.75;
       L.landing.scale.setScalar(8 + n * 18);
-      for (const k of ['left', 'right', 'tail']) L[k].material.opacity = 0.35 + n * 0.65;
-      for (const m of p.cabinMats) m.emissiveIntensity = n * 1.4;
-      if (p.gear) { const airborne = s.y > APRON.groundY + 12; p.gear.down.visible = !airborne; p.gear.up.visible = airborne; }
-      audioStates.push({ id: p.def.id, dist: p.group.position.distanceTo(listener), thrust: s.thrust, phase: s.phase });
+
+      for (const k of ['left', 'right', 'tail']) {
+        L[k].material.opacity = 0.35 + n * 0.65;
+      }
+
+      for (const m of p.cabinMats) {
+        m.emissiveIntensity = n * 1.4;
+      }
+
+      if (p.gear) {
+        const airborne = s.y > APRON.groundY + 12;
+        p.gear.down.visible = !airborne;
+        p.gear.up.visible = airborne;
+      }
+
+      audioStates.push({
+        id: p.def.id,
+        dist: p.group.position.distanceTo(listener),
+        thrust: s.thrust,
+        phase: s.phase
+      });
     }
-    for (const m of remote.cabinMats) m.emissiveIntensity = 0;
+
+    for (const m of remote.cabinMats) {
+      m.emissiveIntensity = 0;
+    }
   }
+
   return { update, audioStates };
 }
