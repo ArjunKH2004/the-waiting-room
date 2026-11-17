@@ -86,7 +86,9 @@ Decisions made where the brief left room, and why.
   through a band-pass formant, pitched by the letter (vowels higher and longer); punctuation adds pauses. It is
   audible within 12 m and fades with distance.
 - **Nametags:** everyone has one; yours is amber, LeanBean's is green with "barista".
-- **Waving:** each time you come within 6 m, LeanBean turns to you and waves (at most every 12 s; a short
+- **Waving:** each time any visitor comes within 6 m, LeanBean turns to them and waves (per visitor at most every
+  12 s; others get "Hello, <name>."), as seen by everyone in the lounge, since each browser runs her from the
+  same shared positions. Originally: each time you come within 6 m, LeanBean turns to you and waves (at most every 12 s; a short
   greeting at most once a minute) and watches you while you stay in range.
 - **Behaviour:** turns to face you within 7 m, waves and greets you once when you come close (then rests for
   90 s), nods or sighs now and then, turns to the machine to brew (1.5 s) and hands over the cup.

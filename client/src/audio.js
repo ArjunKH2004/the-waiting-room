@@ -8,10 +8,14 @@ const SETTINGS_KEY = 'wr.audio';
 export class AudioEngine {
   constructor() {
     const saved = (() => { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch { return {}; } })();
-    this.settings = { master: 0.7, ambience: 0.7, effects: 0.6, music: 0.5, flaps: true, voice: true, muted: false, ...saved };
+    this.settings = { master: 0.7, ambience: 0.2, effects: 0.6, music: 0.5, flaps: true, voice: true, muted: false, ...saved };
+    // Visitors who never moved the slider get the new 20% default (the old default was 70%).
+    if (saved.ambience === 0.7 && !saved.ambienceSet) this.settings.ambience = 0.2;
     this.ctx = null;
     this.planeVoices = new Map();
     this.clips = new Map();       // announcement slot -> Promise<AudioBuffer|null>
+    this.recordings = null;       // line text -> recorded voiceover file name
+    fetch('/announcements/manifest.json').then((r) => (r.ok ? r.json() : null)).then((m) => { this.recordings = m; }).catch(() => {});
     this.voiceAvailable = false;  // set from /api/config
   }
   save() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)); } catch {} }
@@ -48,7 +52,7 @@ export class AudioEngine {
     const el = this.musicEl = new Audio();
     Object.assign(el, { src: MUSIC.url, loop: true, preload: 'auto', crossOrigin: 'anonymous' });
     this.musicGain = ctx.createGain(); this.musicGain.gain.value = 0;
-    ctx.createMediaElementSource(el).connect(this.musicGain).connect(this.ambBus);
+    ctx.createMediaElementSource(el).connect(this.musicGain).connect(this.master); // own volume, not ambience
     this.apply();
   }
 
@@ -94,7 +98,7 @@ export class AudioEngine {
     if (s.muted || !s.voice) window.speechSynthesis?.cancel();
     this.save();
   }
-  set(key, value) { this.settings[key] = value; this.apply(); }
+  set(key, value) { this.settings[key] = value; if (key === 'ambience') this.settings.ambienceSet = true; this.apply(); }
 
   /** Called each frame with aircraft audio states and the lighting state. */
   update(planes, env) {
@@ -162,11 +166,16 @@ export class AudioEngine {
     return 1.9;
   }
 
-  /** Fetch and decode a voiced announcement ahead of time (ElevenLabs via the server). */
-  prefetch(slot) {
-    if (!this.ctx || !this.voiceAvailable || this.clips.has(slot)) return;
-    const p = fetch(apiUrl(`/api/announcements/${slot}.mp3`))
-      .then((r) => (r.ok ? r.arrayBuffer() : null))
+  /** Fetch and decode a voiced announcement ahead of time: a recorded voiceover
+   *  (client/public/announcements, see docs/ANNOUNCEMENTS.md) if there is one for this
+   *  line, otherwise ElevenLabs via the server. */
+  prefetch(slot, text) {
+    if (!this.ctx || this.clips.has(slot)) return;
+    const file = text && this.recordings?.[text];
+    if (!file && !this.voiceAvailable) return;
+    const tryFetch = (u) => fetch(u).then((r) => (r.ok && /audio|octet/.test(r.headers.get('content-type') || '') ? r.arrayBuffer() : null));
+    const p = (file ? tryFetch(`/announcements/${file}`).catch(() => null) : Promise.resolve(null))
+      .then((buf) => buf || (this.voiceAvailable ? tryFetch(apiUrl(`/api/announcements/${slot}.mp3`)) : null))
       .then((buf) => (buf ? this.ctx.decodeAudioData(buf) : null))
       .catch(() => null);
     this.clips.set(slot, p);
@@ -198,7 +207,8 @@ export class AudioEngine {
     const delay = this.chime();
     unduckIn(delay + 1.5); // chime only, unless a voice follows
     if (!this.settings.voice) return;
-    const clip = slot != null && this.voiceAvailable ? await (this.clips.get(slot) || (this.prefetch(slot), this.clips.get(slot))) : null;
+    if (slot != null && !this.clips.has(slot)) this.prefetch(slot, text);
+    const clip = slot != null && this.clips.has(slot) ? await this.clips.get(slot) : null;
     if (clip) {
       const src = this.ctx.createBufferSource(); src.buffer = clip;
       const g = this.ctx.createGain(); g.gain.value = 1.1;

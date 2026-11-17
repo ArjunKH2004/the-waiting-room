@@ -185,3 +185,16 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 .lb-tracks .stamp { font-family: var(--mono); color: var(--ink-dim); }
 .lb-tracks button[aria-current="true"] { border-color: var(--accent); background: rgba(244,196,48,0.12); }
 .lb-tracks button[aria-current="true"] .stamp::before { content: '♪ now  '; color: var(--accent); }
+
+.creator { text-align: center; padding: 0.6em 0 1em; border-bottom: 1px solid var(--line); margin-bottom: 0.4em; }
+.creator-label { margin: 0; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-dim); }
+.creator-name { margin: 0.15em 0 0.4em; font-size: 24px; font-weight: 400; }
+.creator-links { display: flex; gap: 0.5em; justify-content: center; flex-wrap: wrap; margin: 0; }
+.creator-links a { color: var(--ink); text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 0.25em 0.9em; font-size: 14px; }
+.creator-links a:hover { border-color: var(--accent); color: var(--accent); }
+
+.intro-credit { margin-top: 2.2em; font-size: 14px; color: var(--ink); }
+.intro-links { display: flex; gap: 0.5em; justify-content: center; flex-wrap: wrap; margin-top: 0.6em; align-items: center; }
+.intro-links a { color: var(--ink); text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 0.2em 0.8em; font-size: 13px; }
+.intro-links a:hover { border-color: var(--accent); color: var(--accent); }
+.intro-links .link { font-size: 13px; }

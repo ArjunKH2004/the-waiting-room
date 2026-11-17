@@ -11,6 +11,26 @@
 <body>
   <canvas id="scene" aria-label="The airport waiting lounge, in 3D"></canvas>
 
+  <!-- Phones: the 3D lounge is desktop-only for now -->
+  <section id="phone-gate" class="screen" hidden>
+    <div class="intro-card">
+      <p class="eyebrow">Gate 0</p>
+      <h1>The Waiting Room</h1>
+      <p class="tagline">The phone version is still in progress.</p>
+      <p class="muted">Please open this page on a desktop or laptop computer to enter the lounge.</p>
+      <div class="intro-actions"><button id="phone-copy" class="primary">Copy the link</button></div>
+      <p id="phone-copied" class="fine" aria-live="polite"></p>
+      <div class="intro-credit">
+        <span class="muted">Made by</span> K H Arjun
+        <span class="intro-links">
+          <a href="https://kharjun.com" target="_blank" rel="noopener">kharjun.com</a>
+          <a href="https://www.instagram.com/a.rjunnn._/" target="_blank" rel="noopener">Instagram</a>
+          <a href="https://www.linkedin.com/in/kharjun/" target="_blank" rel="noopener">LinkedIn</a>
+        </span>
+      </div>
+    </div>
+  </section>
+
   <!-- Arrival: title, then the character creator -->
   <section id="intro" class="screen">
     <div class="intro-card">
@@ -23,7 +43,14 @@
         <button id="intro-return" class="ghost" hidden>Come in as before</button>
       </div>
       <p class="fine">Headphones help. Sound starts when you enter and can be turned off at any time.</p>
-      <p class="fine"><button type="button" class="link" data-open="credits">Credits</button></p>
+      <div class="intro-credit">
+        <span class="muted">Made by</span> K H Arjun
+        <span class="intro-links">
+          <a href="https://kharjun.com" target="_blank" rel="noopener">kharjun.com</a>
+          <a href="https://www.instagram.com/a.rjunnn._/" target="_blank" rel="noopener">Instagram</a>
+          <a href="https://www.linkedin.com/in/kharjun/" target="_blank" rel="noopener">LinkedIn</a>
+        </span>
+      </div>
     </div>
   </section>
 
@@ -159,7 +186,7 @@
       <header><h2 id="s-title">Sound</h2><button class="close" id="s-close" aria-label="Close">×</button></header>
       <label class="check"><input type="checkbox" id="s-muted" /> Mute everything (M)</label>
       <label class="field">Volume <input type="range" id="s-master" min="0" max="1" step="0.05" /></label>
-      <label class="field">Ambience &amp; aircraft <input type="range" id="s-ambience" min="0" max="1" step="0.05" /></label>
+      <label class="field">Ambience &amp; aircraft (room tone, wind, jets) <input type="range" id="s-ambience" min="0" max="1" step="0.05" /></label>
       <label class="field">Chimes &amp; board <input type="range" id="s-effects" min="0" max="1" step="0.05" /></label>
       <label class="field">Music <input type="range" id="s-music" min="0" max="1" step="0.05" /></label>
       <label class="check"><input type="checkbox" id="s-flaps" /> Split-flap clicks</label>
@@ -210,6 +237,15 @@
   <dialog id="credits" aria-labelledby="cr-title">
     <div class="panel">
       <header><h2 id="cr-title">Credits</h2><button class="close" id="cr-close" aria-label="Close">×</button></header>
+      <div class="creator">
+        <p class="creator-label">Made by</p>
+        <p class="creator-name">K H Arjun</p>
+        <p class="creator-links">
+          <a href="https://kharjun.com" target="_blank" rel="noopener">kharjun.com</a>
+          <a href="https://www.instagram.com/a.rjunnn._/" target="_blank" rel="noopener">Instagram</a>
+          <a href="https://www.linkedin.com/in/kharjun/" target="_blank" rel="noopener">LinkedIn</a>
+        </p>
+      </div>
       <dl class="credits">
         <dt>Characters</dt>
         <dd>Blocky voxel characters with pixel-art faces, hair and clothes, made and animated in code for this project.</dd>

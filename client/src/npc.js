@@ -29,28 +29,39 @@ export function createLeanBean(scene, { onSpeak } = {}) {
   stool.traverse((o) => { o.userData.interact = 'talk'; });
   av.root.traverse((o) => { o.userData.interact = 'talk'; });
   const RANGE = 6, WAVE_GAP = 12; // metres; seconds between waves
-  let ry = 0, greetCooldown = 0, busy = 0, idleT = 8, wasInRange = false, pendingWave = 0, talkCooldown = 0;
+  let ry = 0, greetCooldown = 0, busy = 0, idleT = 8, talkCooldown = 0, focus = null, clock = 0;
+  const seen = new Map(); // visitor id -> { inRange, last (wave time), x, z }
+  const queue = [];       // waves waiting for her to turn
   return {
     avatar: av,
     stool,
-    /** self: { x, z } of the local visitor (or null) */
-    update(dt, self) {
-      greetCooldown -= dt; busy -= dt; idleT -= dt;
+    /** people: [{ id, x, z, name, self }] - everyone in this lounge, including you. */
+    update(dt, people = []) {
+      greetCooldown -= dt; busy -= dt; idleT -= dt; talkCooldown -= dt;
       let target = home.ry;
-      if (self) {
-        const dx = self.x - home.x, dz = self.z - home.z, d = Math.hypot(dx, dz);
+      clock += dt; const now = clock;
+      const present = new Set();
+      for (const p of people) {
+        present.add(p.id);
+        const d = Math.hypot(p.x - home.x, p.z - home.z);
+        const st = seen.get(p.id) || { inRange: false, last: -1e9 };
         const inRange = d < RANGE;
-        if (inRange) target = Math.atan2(dx, dz); // watch you while you're near
-        // Each time you come into range: look at you and wave (at most every WAVE_GAP s).
-        if (inRange && !wasInRange && greetCooldown <= 0) { pendingWave = 0.5; greetCooldown = WAVE_GAP; }
-        wasInRange = inRange;
-      } else wasInRange = false;
-      if (pendingWave > 0 && (pendingWave -= dt) <= 0) {
-        // after she has turned to face you
-        av.playEmote('wave');
-        if (talkCooldown <= 0) { av.say(pick(GREETINGS)); talkCooldown = 60; }
+        // Anyone coming into range: turn to them and wave (each person at most every WAVE_GAP s).
+        if (inRange && !st.inRange && now - st.last > WAVE_GAP) { st.last = now; queue.push({ id: p.id, name: p.name, self: p.self, at: now + 0.5 }); focus = p.id; }
+        st.inRange = inRange; st.x = p.x; st.z = p.z;
+        seen.set(p.id, st);
       }
-      talkCooldown -= dt;
+      for (const id of seen.keys()) if (!present.has(id)) seen.delete(id);
+      // Look at whoever arrived most recently, while they stay near; else the nearest person in range.
+      let look = focus && seen.get(focus)?.inRange ? seen.get(focus) : null;
+      if (!look) { let bd = RANGE; for (const st of seen.values()) { const d = Math.hypot(st.x - home.x, st.z - home.z); if (st.inRange && d < bd) { bd = d; look = st; } } }
+      if (look) target = Math.atan2(look.x - home.x, look.z - home.z);
+      // Wave once she has turned towards them.
+      if (queue.length && now >= queue[0].at && busy <= 0) {
+        const g = queue.shift();
+        av.playEmote('wave');
+        if (talkCooldown <= 0) { av.say(g.self ? pick(GREETINGS) : `Hello, ${g.name || 'there'}.`); talkCooldown = 20; }
+      }
       if (busy > 0) target = machineYaw; // turned to the machine
       else if (idleT <= 0) { idleT = 10 + Math.random() * 14; if (Math.random() < 0.5) av.playEmote(Math.random() < 0.7 ? 'nod' : 'sigh'); }
       const diff = ((target - ry + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;

@@ -23,6 +23,11 @@ async function call(method, path, body) {
   const res = await fetch(apiUrl(path), {
     method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined,
   });
+  // A static-only host (e.g. Cloudflare Pages without the Worker) answers /api/... with
+  // the HTML page itself. Treat that as "no server", never as data.
+  if (res.ok && !/json/i.test(res.headers.get('content-type') || '')) {
+    throw Object.assign(new Error('The lounge server is not reachable from this page.'), { status: 0, noServer: true });
+  }
   let data = {};
   try { data = await res.json(); } catch {}
   if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status });

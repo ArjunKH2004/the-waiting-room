@@ -189,6 +189,9 @@ is listed in [`.env.example`](.env.example).
 
 ## Credits
 
+Made by **K H Arjun**: [kharjun.com](https://kharjun.com) ·
+[Instagram](https://www.instagram.com/a.rjunnn._/) · [LinkedIn](https://www.linkedin.com/in/kharjun/)
+
 Also shown in the app (Credits, on the arrival screen and in Help).
 
 - **Characters:** blocky voxel characters with pixel-art faces, made in code for this project.

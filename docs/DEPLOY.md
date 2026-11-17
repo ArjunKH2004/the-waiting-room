@@ -65,6 +65,32 @@ npx wrangler secret put ELEVENLABS_API_KEY
 
    Each announcement is voiced the first time it plays and then served from D1.
 
+## Already have the game on Cloudflare Pages?
+
+A Pages site on its own only serves the game files, so the page shows "Only the game files are hosted here". You
+can either:
+
+- **Use the Worker's address instead** (simplest): after `npm run cf:deploy`, share
+  `https://the-waiting-room.<you>.workers.dev`. It serves the game too. You can delete the Pages project.
+- **Keep your Pages address** (e.g. `https://thewaitingroom.pages.dev`):
+  1. Deploy the Worker as above (steps 1-5) and note its address.
+  2. In `wrangler.toml`, make sure `ALLOWED_ORIGINS` contains your Pages address (it already lists
+     `https://thewaitingroom.pages.dev`), and run `npm run cf:deploy` again if you changed it.
+  3. In the Pages project, go to **Settings → Variables and Secrets** and add a **build** variable
+     `VITE_SERVER_URL` = your Worker address (e.g. `https://the-waiting-room.<you>.workers.dev`), then
+     **redeploy** the Pages project. If you upload builds yourself instead:
+
+```bash
+VITE_SERVER_URL=https://the-waiting-room.<you>.workers.dev npm run build
+```
+
+```bash
+npx wrangler pages deploy client/dist --project-name thewaitingroom
+```
+
+   The page then talks to the Worker for multiplayer and messages. Pages doesn't stream video in byte ranges, which
+   Safari prefers, so the Worker's own address is the better choice for Safari visitors.
+
 ## Your own domain (optional)
 
 In the Cloudflare dashboard, open **Workers & Pages → the-waiting-room → Settings → Domains & Routes → Add →

@@ -15,6 +15,7 @@ export class Net extends EventTarget {
   }
   now() { return Date.now() + this.offset; }
   syncFrom(serverTime, rtt = 0) {
+    if (!Number.isFinite(serverTime)) return; // never let a bad reply break the clock
     if (rtt <= this.bestRtt * 1.5 || this.bestRtt === Infinity) {
       this.bestRtt = Math.min(this.bestRtt, rtt || 1000);
       this.offset = serverTime + rtt / 2 - Date.now();

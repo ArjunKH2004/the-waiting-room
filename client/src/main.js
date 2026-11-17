@@ -19,9 +19,14 @@ async function boot() {
   const status = $('intro-status');
   let config;
   for (let attempt = 0; ; attempt++) {
-    try { config = await api.config(); break; }
-    catch {
-      status.textContent = attempt < 2
+    try {
+      config = await api.config();
+      if (!Number.isFinite(config.serverTime) || !config.clock) throw Object.assign(new Error('bad config'), { noServer: true });
+      break;
+    } catch (err) {
+      status.textContent = err.noServer
+        ? 'Only the game files are hosted here - the lounge server (multiplayer, messages) is not. On Cloudflare, deploy with "npm run cf:deploy" (it publishes both), or point this site at your server with VITE_SERVER_URL. See docs/DEPLOY.md.'
+        : attempt < 2
         ? 'The lounge is not answering yet. Trying again…'
         : 'Still waiting for the lounge server. If you are running it yourself, check the terminal where you ran "npm run dev" for an error (it needs Node.js 22.13+). Trying again…';
       await new Promise((r) => setTimeout(r, Math.min(10000, 1500 * (attempt + 1))));
@@ -106,7 +111,29 @@ async function boot() {
   window.addEventListener('pagehide', () => net.leave());
 }
 
-boot().catch((err) => {
+/** Phones get a "desktop only for now" screen instead of the 3D lounge (tablets and
+ *  touch laptops are let through). Add ?desktop to the URL to skip the check. */
+function isPhone() {
+  if (/[?&]desktop\b/.test(location.search)) return false;
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPod|Android.+Mobile|Windows Phone|Mobile.+Firefox|Opera Mini|IEMobile/i.test(ua)) return true;
+  const small = Math.min(screen.width, screen.height) < 600;
+  return small && matchMedia('(pointer: coarse)').matches;
+}
+
+if (isPhone()) {
+  $('intro').hidden = true;
+  $('phone-gate').hidden = false;
+  $('phone-copy').onclick = async () => {
+    const url = location.origin + location.pathname;
+    try { await navigator.clipboard.writeText(url); $('phone-copied').textContent = 'Link copied - open it on your computer.'; }
+    catch { $('phone-copied').textContent = url; }
+  };
+  if (navigator.share) {
+    $('phone-copy').textContent = 'Share the link';
+    $('phone-copy').onclick = () => navigator.share({ title: 'The Waiting Room', url: location.origin + location.pathname }).catch(() => {});
+  }
+} else boot().catch((err) => {
   // Never leave the visitor on a silent loading screen.
   console.error(err);
   const webgl = /webgl|context|renderer/i.test(String(err && (err.message || err)));

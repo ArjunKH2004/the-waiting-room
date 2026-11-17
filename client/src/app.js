@@ -18,6 +18,8 @@ import { ROOM, SEATS, POINTS } from '../../shared/config.js';
 import { dayPhase, formatWorldTime, announcementForSlot, currentAnnouncementSlot } from '../../shared/timeline.js';
 
 const WALK_SPEED = 2.4;
+// Camera tilt: down to almost straight overhead, up to looking well above you.
+const PITCH_MIN = -1.15, PITCH_MAX = 1.45;
 const SPRINT_SPEED = 4.4;  // hold Shift
 const ZOOM_FOV = 20, NORMAL_FOV = 60; // hold the middle mouse button
 const CLICK_SLOP = 6;     // px a press may move and still count as a click
@@ -175,7 +177,7 @@ export class App {
       }
       const sens = this.zoomHeld ? 0.35 : 1; // finer aim while zoomed
       this.cam.yaw -= e.movementX * 0.0024 * sens;
-      this.cam.pitch = THREE.MathUtils.clamp(this.cam.pitch + e.movementY * 0.0018 * sens, -0.35, 1.1);
+      this.cam.pitch = THREE.MathUtils.clamp(this.cam.pitch + e.movementY * 0.0018 * sens, PITCH_MIN, PITCH_MAX);
     });
     const endZoom = (e) => { if (e.button === 1) this.zoomHeld = false; };
     window.addEventListener('pointerup', endZoom);
@@ -187,7 +189,7 @@ export class App {
       if (!I.dragging) return;
       const dx = e.clientX - I.lastX, dy = e.clientY - I.lastY;
       I.lastX = e.clientX; I.lastY = e.clientY;
-      this.cam.yaw -= dx * 0.005; this.cam.pitch = THREE.MathUtils.clamp(this.cam.pitch + dy * 0.004, -0.35, 1.1);
+      this.cam.yaw -= dx * 0.005; this.cam.pitch = THREE.MathUtils.clamp(this.cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX);
     });
     const up = (e) => {
       if (!I.down) return;
@@ -580,15 +582,21 @@ export class App {
       s.avatar.root.visible = this.zoomT < 0.5;
       return;
     }
-    const off = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist);
-    const want = target.clone().add(off);
+    const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    // Slide the camera in rather than through the floor or ceiling, so steep angles still work.
+    let d = dist;
+    if (dir.y < -0.01) d = Math.min(d, (target.y - 0.35) / -dir.y);
+    if (dir.y > 0.01) d = Math.min(d, (ROOM.ceilingY - 0.35 - target.y) / dir.y);
+    d = Math.max(0.9, d);
+    const want = target.clone().addScaledVector(dir, d);
     want.x = THREE.MathUtils.clamp(want.x, -ROOM.halfWidth + 0.3, ROOM.halfWidth - 0.3);
     want.z = THREE.MathUtils.clamp(want.z, ROOM.backZ + 0.3, ROOM.windowZ - 0.3);
     want.y = THREE.MathUtils.clamp(want.y, 0.4, ROOM.ceilingY - 0.3);
     cam.position.lerp(want, Math.min(1, dt * 10));
     cam.lookAt(target);
     // Hide your own head when the camera is right on top of it.
-    s.avatar.root.visible = cam.position.distanceTo(target) > 0.7;
+    // Hide your own character (for you only) when the camera is on top of it or looking steeply up from under it.
+    s.avatar.root.visible = cam.position.distanceTo(target) > 0.7 && pitch > -0.55;
   }
 
   frame() {
@@ -603,7 +611,11 @@ export class App {
     this.exterior.update(dt, env);
     this.tree.update(dt, env);
     this.snow.update(dt, env);
-    this.leanBean.update(dt, this.self && this.mode === 'lounge' ? this.self : null);
+    // LeanBean reacts to everyone in the lounge (you and the other visitors).
+    const crowd = [];
+    if (this.self && this.mode === 'lounge') crowd.push({ id: this.selfId || 'me', x: this.self.x, z: this.self.z, name: this.selfName, self: true });
+    if (this.mode === 'lounge') for (const p of this.players.values()) crowd.push({ id: p.id, x: p.x, z: p.z, name: p.name, self: false });
+    this.leanBean.update(dt, crowd);
     this.aircraft.update(now, this.clock, env, time);
 
     // interior lighting follows the time of day
@@ -667,7 +679,7 @@ export class App {
     const slot = currentAnnouncementSlot(now, this.clock);
     const ann = announcementForSlot(slot, this.clock);
     // Fetch the voiced clip a minute ahead so everyone hears it on time.
-    if (this.mode === 'lounge' && ann && ann.atMs - now < 60_000 && ann.atMs - now > -2000) this.audio.prefetch(slot);
+    if (this.mode === 'lounge' && ann && ann.atMs - now < 60_000 && ann.atMs - now > -2000) this.audio.prefetch(slot, ann.text);
     if (ann && now >= ann.atMs && now - ann.atMs < 4000 && !this.playedAnnouncements.has(slot)) {
       this.playedAnnouncements.add(slot);
       if (this.mode === 'lounge') { this.audio.announce(ann.text, slot); this.hud.caption(ann.text); }
