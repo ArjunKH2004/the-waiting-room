@@ -329,15 +329,8 @@ function liveryTexture(baseTex, idx) {
   band(0.695, 0.725, L.line); band(0.725, 0.731, L.accent);
   // winglets
   g.fillStyle = L.accent; g.fillRect(W * 0.87, 0, W * 0.09, H * 0.05);
-  // put the windows and doors back on top (they are the dark pixels of the base)
-  const base = document.createElement('canvas'); base.width = W; base.height = H;
-  const bg = base.getContext('2d'); bg.drawImage(img, 0, 0);
-  const src = bg.getImageData(0, 0, W, H), dst = g.getImageData(0, 0, W, H);
-  for (let i = 0; i < src.data.length; i += 4) {
-    const r = src.data[i], gg = src.data[i + 1], b = src.data[i + 2];
-    if (r < 120 && gg < 130 && b > r) { dst.data[i] = r; dst.data[i + 1] = gg; dst.data[i + 2] = b; }
-  }
-  g.putImageData(dst, 0, 0);
+  // Only plain drawing here, no pixel read-back: privacy browsers (Brave, Firefox
+  // resistFingerprinting) blank getImageData, which would turn the whole plane black.
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.flipY = baseTex.flipY; t.anisotropy = 4;
   liveryMaps.set(key, t);

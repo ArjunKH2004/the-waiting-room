@@ -1,6 +1,7 @@
 // A visitor in the lounge: the blocky character plus a name label, speech bubble
 // and an optional paper cup.
 import * as THREE from 'three';
+import { uiFont } from './fonts.js';
 import { BlockyBody } from './blocky.js';
 import { DEFAULT_LOOK, validateLook } from '../../shared/avatar.js';
 
@@ -12,14 +13,14 @@ const sleeveGeo = new THREE.BoxGeometry(0.085, 0.04, 0.085);
 function textSprite(text, { size = 34, bg = 'rgba(20,22,25,0.72)', fg = '#f1ece2', maxW = 420, scale = 0.0042 } = {}) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
-  g.font = `500 ${size}px "Helvetica Neue", Arial, sans-serif`;
+  g.font = uiFont(500, size);
   const words = text.split(' '); const lines = []; let line = '';
   for (const w of words) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
   if (line) lines.push(line);
   const w = Math.min(maxW, Math.max(...lines.map((l) => g.measureText(l).width))) + 36;
   const h = lines.length * size * 1.25 + 22;
   c.width = Math.ceil(w); c.height = Math.ceil(h);
-  g.font = `500 ${size}px "Helvetica Neue", Arial, sans-serif`;
+  g.font = uiFont(500, size);
   g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, c.width, c.height, 18); g.fill();
   g.fillStyle = fg; g.textBaseline = 'top';
   lines.forEach((l, i) => g.fillText(l, 18, 11 + i * size * 1.25));

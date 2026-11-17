@@ -1,6 +1,7 @@
 // A split-flap (Solari-style) display rendered into a canvas texture.
 // Characters flip mechanically through the drum towards their target.
 import * as THREE from 'three';
+import { uiFont } from '../fonts.js';
 
 const DRUM = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?\'"-/()#&+*%=@';
 const FLIP_S = 0.085;      // one flap
@@ -31,7 +32,7 @@ export class SplitFlap {
     g.fillStyle = '#0c0d0e'; g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     if (this.header) {
       g.fillStyle = '#a9a294';
-      g.font = `600 ${Math.round(this.headerH * 0.5)}px "Helvetica Neue", Arial, sans-serif`;
+      g.font = uiFont(600, Math.round(this.headerH * 0.5));
       g.textBaseline = 'middle';
       for (const [text, col] of this.header) g.fillText(text, this.pad + col * (this.cellW + this.gap), this.pad + this.headerH * 0.45);
     }

@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { Net } from './net.js';
 import { AudioEngine } from './audio.js';
 import { App } from './app.js';
+import { loadUiFonts } from './fonts.js';
 import { createHud } from './ui/hud.js';
 import { openAvatarEditor, savedLook } from './ui/avatarEditor.js';
 import { setupKiosk, setupArchive, setupPeople, setupSound, setupLeanBean, openDialog } from './ui/panels.js';
@@ -39,6 +40,7 @@ async function boot() {
   const audio = new AudioEngine();
   audio.voiceAvailable = !!config.voice;
 
+  await loadUiFonts(); // canvas signs and nametags are drawn once, so have Mona Sans ready
   const hud = createHud({ onChat: (t) => app.say(t) });
   const app = new App({ canvas: $('scene'), net, audio, clock, hud, timeZone: config.timeZone });
   app.bindNet();

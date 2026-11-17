@@ -2,6 +2,7 @@
 // coffee corner, signage. Everything is procedural so it loads instantly;
 // see docs/ASSETS.md for replacing pieces with GLB models.
 import * as THREE from 'three';
+import { uiFont } from '../fonts.js';
 import { SEATS, ROOM, POINTS } from '../../../shared/config.js';
 import { terrazzo, carpet, woodPanels, canvasTexture } from './textures.js';
 import { dotMatrixSign } from './dotMatrix.js';
@@ -120,9 +121,9 @@ export function buildLounge() {
   const screenTex = canvasTexture(512, 340, (g, w, h) => {
     const grd = g.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, '#16222a'); grd.addColorStop(1, '#0b1216');
     g.fillStyle = grd; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#f4c430'; g.font = 'bold 44px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center';
+    g.fillStyle = '#f4c430'; g.font = uiFont('bold', 44); g.textAlign = 'center';
     g.fillText('LEAVE A MESSAGE', w / 2, 120);
-    g.fillStyle = '#c9d3d8'; g.font = '28px "Helvetica Neue", Arial, sans-serif';
+    g.fillStyle = '#c9d3d8'; g.font = uiFont(400, 28);
     g.fillText('for whoever waits here next', w / 2, 175);
     g.strokeStyle = '#f4c430'; g.lineWidth = 3; g.strokeRect(150, 230, 212, 60);
     g.fillStyle = '#f4c430'; g.font = 'bold 30px monospace'; g.fillText('PRESS  E', w / 2, 271);
@@ -175,9 +176,9 @@ export function buildLounge() {
   // menu board
   const menuTex = canvasTexture(1024, 420, (g, w, h) => {
     g.fillStyle = '#20231f'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#ece6d6'; g.font = '600 64px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center';
+    g.fillStyle = '#ece6d6'; g.font = uiFont(600, 64); g.textAlign = 'center';
     g.fillText('COFFEE CORNER', w / 2, 100);
-    g.font = '40px "Helvetica Neue", Arial, sans-serif'; g.fillStyle = '#cfc8b6';
+    g.font = uiFont(400, 40); g.fillStyle = '#cfc8b6';
     g.fillText('coffee  ·  tea  ·  water', w / 2, 200);
     g.font = 'italic 34px Georgia, serif'; g.fillStyle = '#a9a28f';
     g.fillText('take your time', w / 2, 300);

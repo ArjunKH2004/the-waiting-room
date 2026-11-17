@@ -1,0 +1,4 @@
+Mona Sans (mona-sans-latin.woff2, mona-sans-latin-ext.woff2)
+Copyright (c) 2023 GitHub Inc. https://github.com/github/mona-sans
+Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+(Variable font files as served by Google Fonts, unmodified.)
