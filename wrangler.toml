@@ -22,7 +22,7 @@ new_sqlite_classes = ["WaitingRoom"]
 [[d1_databases]]
 binding = "DB"
 database_name = "waiting-room"
-database_id = "REPLACE_WITH_YOUR_DATABASE_ID"   # printed by: npx wrangler d1 create waiting-room
+database_id = "d16622a0-28d5-43df-bb88-d8fb9e19026e"   # printed by: npx wrangler d1 create waiting-room
 migrations_dir = "worker/migrations"
 
 [vars]
