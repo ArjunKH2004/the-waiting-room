@@ -9,7 +9,8 @@
     "build": "vite build",
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
-    "announcements": "node scripts/generate-announcements.mjs"
+    "announcements": "node scripts/generate-announcements.mjs",
+    "autopush": "node scripts/autopush.mjs"
   },
   "dependencies": {
     "pg": "^8.23.1",
