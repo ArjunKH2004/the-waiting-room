@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Avatar } from './avatar.js';
 
-const LOOK = { skin: 'olive', eyes: 'happy', brows: 'soft', mouth: 'smile', hair: 'bun', hairColor: 'brown', outfit: 'overalls', outfitColor: 'forest', hat: 'none', glasses: 'none', extras: ['blush'] };
+const LOOK = { skin: 'tan', eyes: 'round', brows: 'straight', mouth: 'smirk', hair: 'curly', hairColor: 'espresso', outfit: 'jacket', outfitColor: 'teal', hat: 'flower', glasses: 'round', extras: ['headphones', 'blush'] };
 const GREETINGS = ['Evening. Take your time.', "Hi there. Kettle's always on.", 'Coffee? No rush.', 'Welcome back to the corner.', 'Long wait? Me too, in a way.'];
 const SERVING = ['One coffee. Careful, it is hot.', 'Here you go. Stay as long as you like.', 'Made it slow, the way it should be.', 'On the house. Everything here is.', 'Black, like the runway at night.'];
 const DONE = ['I will take that cup. Safe travels, whenever.', 'Cup back. Thank you.', 'All gone? Come back any time.'];

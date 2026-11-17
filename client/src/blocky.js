@@ -107,6 +107,24 @@ export class BlockyBody {
       }
     }
 
+    // ---------- headphones: fitted to the head + hair (built before hats, so a hat sits over the band)
+    if (look.extras.includes('headphones')) {
+      this.group.updateMatrixWorld(true);
+      const hb = new THREE.Box3().setFromObject(this.head);
+      const origin = this.head.getWorldPosition(new THREE.Vector3());
+      const k = 1 / SCALE; // world -> head-local units
+      const top = (hb.max.y - origin.y) * k, side = Math.max(hw / 2, Math.max(hb.max.x - origin.x, origin.x - hb.min.x) * k);
+      const o2 = outfitColors(look);
+      const hm = solid('#26282c', seedBase + 40, 0.06), cupM = solid(look.outfitColor === 'original' ? '#d65a4a' : o2.main, seedBase + 41, 0.08);
+      const bandY = top + 0.025, cupY = hh * 0.5, sx = side + 0.04;
+      box([sx * 2 + 0.06, 0.05, 0.09], hm, this.head, [0, bandY, 0]);
+      for (const s of [-1, 1]) {
+        box([0.05, bandY - cupY, 0.09], hm, this.head, [s * (sx + 0.005), (bandY + cupY) / 2, 0]); // strap down to the cup
+        box([0.08, 0.17, 0.17], cupM, this.head, [s * (sx + 0.02), cupY, 0]);                      // ear cup
+        box([0.03, 0.12, 0.12], solid('#15171a', seedBase + 42, 0.04), this.head, [s * (sx + 0.065), cupY, 0]);
+      }
+    }
+
     // ---------- hats
     const { main, dark } = outfitColors(look);
     const hatC = look.outfitColor === 'original' ? '#c9a24a' : main;
@@ -164,11 +182,6 @@ export class BlockyBody {
 
     // ---------- extras
     const ex = look.extras;
-    if (ex.includes('headphones')) {
-      const hm = hatMat('#26282c', 40), cup = hatMat(look.outfitColor === 'original' ? '#d65a4a' : main, 41);
-      box([hw * 1.16, 0.05, 0.08], hm, this.head, [0, T + 0.03 + (look.hat !== 'none' ? hh * 0.3 : 0), 0]);
-      for (const s of [-1, 1]) { box([0.05, hh * 0.5, 0.08], hm, this.head, [s * (hw * 0.58), hh * 0.8, 0]); box([0.07, 0.16, 0.16], cup, this.head, [s * (hw / 2 + 0.05), hh * 0.5, 0]); }
-    }
     if (ex.includes('earrings')) for (const s of [-1, 1]) box([0.04, 0.06, 0.04], hatMat('#d8b26a', 42), this.head, [s * (hw / 2 + 0.02), hh * 0.32, 0.02]);
     if (ex.includes('scarf')) {
       const sc = hatMat(look.outfitColor === 'original' ? '#c9a24a' : shade(main, 1.3), 43);
@@ -195,10 +208,17 @@ export class BlockyBody {
    *  Nametags and speech bubbles use this so they stay above the head when seated,
    *  jumping or dancing. */
   headTop() {
+    if (this.headExtent === undefined) {
+      // Measured once from the real geometry: head + hair + hat + headphones etc.
+      this.group.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(this.head);
+      const base = this.head.getWorldPosition(new THREE.Vector3());
+      this.headExtent = box.max.y - base.y;
+    }
     const v = new THREE.Vector3();
     this.head.getWorldPosition(v);
     this.group.worldToLocal(v);
-    return v.y + (this.topY - (D.leg[1] + D.torso[1]) * SCALE);
+    return v.y + this.headExtent;
   }
 
   playEmote(e) {
