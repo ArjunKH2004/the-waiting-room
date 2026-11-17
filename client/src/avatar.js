@@ -88,8 +88,8 @@ export class Avatar {
     this.body.update(dt, state);
     // Keep the nametag and speech bubble just above the head, wherever the head is.
     const top = this.body.headTop();
-    if (this.label) this.label.position.y = top + 0.22;
-    if (this.bubble) this.bubble.position.y = top + 0.4;
+    if (this.label) this.label.position.y = top + 0.3;
+    if (this.bubble) this.bubble.position.y = top + 0.48;
     if (this.bubble) {
       this.bubbleT -= dt;
       this.bubble.material.opacity = Math.min(1, this.bubbleT);

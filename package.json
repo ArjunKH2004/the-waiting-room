@@ -3,13 +3,15 @@
   "version": "0.1.0",
   "description": "A shared, multiplayer airport waiting lounge in the browser.",
   "scripts": {
-    "dev": "node scripts/dev.js",
-    "dev:server": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "dev": "node scripts/check-node.cjs && node scripts/dev.js",
+    "dev:server": "node scripts/check-node.cjs && node --disable-warning=ExperimentalWarning --watch server/index.js",
     "dev:client": "vite",
     "build": "vite build",
-    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "start": "node scripts/check-node.cjs && node --disable-warning=ExperimentalWarning server/index.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
     "announcements": "node scripts/generate-announcements.mjs",
+    "cf:dev": "vite build && wrangler d1 migrations apply waiting-room --local && wrangler dev",
+    "cf:deploy": "vite build && wrangler d1 migrations apply waiting-room --remote && wrangler deploy",
     "autopush": "node scripts/autopush.mjs"
   },
   "dependencies": {
@@ -18,7 +20,8 @@
     "ws": "^8.23.0"
   },
   "devDependencies": {
-    "vite": "^6.4.6"
+    "vite": "^6.4.6",
+    "wrangler": "^4.163.0"
   },
   "type": "module",
   "private": true,

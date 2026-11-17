@@ -9,6 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { nowIso, norm, normVisit, dedupe } from './rows.js';
 
 export async function openDatabase({ databaseUrl, sqlitePath } = {}) {
   const db = databaseUrl ? new PostgresStore(databaseUrl) : new SqliteStore(sqlitePath);
@@ -16,7 +17,6 @@ export async function openDatabase({ databaseUrl, sqlitePath } = {}) {
   return db;
 }
 
-const nowIso = () => new Date().toISOString();
 
 // ---------------------------------------------------------------- SQLite
 class SqliteStore {
@@ -275,24 +275,3 @@ class PostgresStore {
   async close() { await this.pool.end(); }
 }
 
-function norm(r) {
-  if (!r) return null;
-  return {
-    serial: Number(r.serial),
-    createdAt: new Date(r.created_at).toISOString(),
-    name: r.name,
-    body: r.body,
-    status: r.status,
-    holdReason: r.hold_reason ?? null,
-    visitorHash: r.visitor_hash,
-    reportCount: Number(r.report_count),
-    helpful: Number(r.helpful_count || 0),
-  };
-}
-function normVisit(r) {
-  return { id: Number(r.id), name: r.name, arrivedAt: new Date(r.arrived_at).toISOString(), leftAt: r.left_at ? new Date(r.left_at).toISOString() : null };
-}
-function dedupe(rows) {
-  const seen = new Set();
-  return rows.filter((r) => (seen.has(r.serial) ? false : seen.add(r.serial)));
-}

@@ -10,7 +10,12 @@ There are no scores, quests, NPCs or fake visitors. Everyone you see in the loun
 
 ## Running it
 
-Requires Node.js 22.13+.
+Requires **Node.js 22.13 or newer** (check with `node -v`). The server uses Node's built-in SQLite, and
+`npm run dev` / `npm start` stop with a clear message on older versions.
+
+If the page stays on the arrival screen, read the message under the title. It says whether the server can't be
+reached (look at the terminal running `npm run dev`) or whether the browser couldn't start 3D graphics (turn on
+hardware acceleration, or use a recent Chrome, Edge, Firefox or Safari).
 
 ```bash
 npm install
@@ -66,12 +71,13 @@ On touch screens: drag to look, tap the floor to walk there, tap a seat or the k
 
 ```
 shared/            config.js (layout, seats, limits) and timeline.js (the shared clock)
-server/            index.js (HTTP API, static files, WebSocket), room.js (lounges),
+server/            core.js (API + connections, shared by Node and Cloudflare), index.js (Node adapter), room.js (lounges),
                    db.js (PostgreSQL or SQLite), messages.js (validation, safeguards), ratelimit.js
 client/src/        app.js (render loop, movement, sync), avatar.js + blocky.js + pixelArt.js (visitors),
                    scene/ (lounge, exterior, day cycle, aircraft, split-flap boards),
                    ui/ (character creator, kiosk, archive, HUD), audio.js (synthesised sound), net.js
 client/public/     static assets
+worker/            Cloudflare Worker + Durable Object (index.js), D1 storage (d1store.js), migrations/
 test/              node:test suites
 ```
 
@@ -160,6 +166,13 @@ away. Visitors can report messages; three reports (configurable) send a message 
 `PREMODERATE=1` to review every message before it appears.
 
 ## Deployment
+
+**On Cloudflare (recommended):** everything runs on Workers, a Durable Object and D1, with no server to manage.
+The step-by-step guide is in [`docs/DEPLOY.md`](docs/DEPLOY.md). In short: `npx wrangler login`, then
+`npx wrangler d1 create waiting-room` (put the id in `wrangler.toml`), then `npm run cf:deploy`.
+
+**With Node.js**, as below:
+
 
 The simplest deployment is one Node process (`npm run build && npm start`) behind HTTPS with PostgreSQL. Run a
 single server process: lounge state and rate limits live in memory.

@@ -2,6 +2,18 @@
 
 Decisions made where the brief left room, and why.
 
+## Hosting on Cloudflare
+- **The same core runs everywhere.** `server/core.js` holds the API and connection handling and is shared by the
+  Node server and the Cloudflare Worker (`worker/index.js`), so rules can't drift apart.
+- **One Durable Object holds every lounge.** That's the same model as the single Node process: in-memory presence
+  and rate limits, with no cross-object coordination. Room timers run only while someone is connected, so the
+  object can sleep. Workers can't send WebSocket pings, so a connection that is silent for 60 s is dropped
+  (clients ping every 15 s).
+- **Storage is D1,** with the same SQL as the Node SQLite store (`worker/migrations/0001_init.sql`). D1 also caches
+  voiced announcements and, if `HASH_SECRET` isn't set, keeps a generated secret.
+- **Static assets** are served by Workers Static Assets. The Worker adds byte-range responses for audio and video
+  when needed, and `client/public/_headers` sets the CSP.
+
 ## Stack
 - **Three.js + Vite** on the client, **Node.js + `ws`** on the server. Colyseus was considered; the room logic is
   small (presence, seats, chat), so a plain WebSocket server avoids a framework and its schema layer.
@@ -74,6 +86,8 @@ Decisions made where the brief left room, and why.
   through a band-pass formant, pitched by the letter (vowels higher and longer); punctuation adds pauses. It is
   audible within 12 m and fades with distance.
 - **Nametags:** everyone has one; yours is amber, LeanBean's is green with "barista".
+- **Waving:** each time you come within 6 m, LeanBean turns to you and waves (at most every 12 s; a short
+  greeting at most once a minute) and watches you while you stay in range.
 - **Behaviour:** turns to face you within 7 m, waves and greets you once when you come close (then rests for
   90 s), nods or sighs now and then, turns to the machine to brew (1.5 s) and hands over the cup.
 

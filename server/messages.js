@@ -2,8 +2,7 @@
 // Message text is stored as plain text and must always be rendered with
 // textContent / canvas fillText on the client - never as HTML.
 
-import fs from 'node:fs';
-import path from 'node:path';
+import { BLOCKLIST } from './blocklist.js';
 import { LIMITS } from '../shared/config.js';
 
 // Characters that are never useful in a message: control chars, zero-width
@@ -25,15 +24,12 @@ const EMAIL_RE = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 const HANDLE_RE = /(^|\s)@[a-z0-9_.]{3,}/i;
 const REPEAT_RE = /(.)\1{9,}/u;
 
-let blocklist = null;
-function loadBlocklist() {
-  if (blocklist) return blocklist;
-  const file = process.env.BLOCKLIST_FILE || path.resolve('server/blocklist.txt');
-  try {
-    blocklist = fs.readFileSync(file, 'utf8').split('\n').map((l) => l.trim().toLowerCase()).filter((l) => l && !l.startsWith('#'));
-  } catch { blocklist = []; }
-  return blocklist;
+let blocklist = BLOCKLIST.map((w) => w.toLowerCase());
+/** Replace the blocklist (one entry per string; '#' lines are comments). */
+export function setBlocklist(list) {
+  blocklist = list.map((l) => l.trim().toLowerCase()).filter((l) => l && !l.startsWith('#'));
 }
+const loadBlocklist = () => blocklist;
 
 function digitsIn(s) { return (s.match(/\d/g) || []).length; }
 

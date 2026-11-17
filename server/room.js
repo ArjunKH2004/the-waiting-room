@@ -38,11 +38,28 @@ export class World {
     this.chatLimiter = new RateLimiter({ windowMs: 10_000, max: 5 });
     this.emoteLimiter = new RateLimiter({ windowMs: 3_000, max: 6 });
     this.musicLimiter = new RateLimiter({ windowMs: 10_000, max: 1 });
-    this.timer = setInterval(() => this.tick(), TICK_MS);
-    this.sweeper = setInterval(() => { this.chatLimiter.sweep(); this.emoteLimiter.sweep(); }, 60_000);
+    this.timer = null; this.sweeper = null;
   }
 
-  stop() { clearInterval(this.timer); clearInterval(this.sweeper); }
+  // Timers run only while someone is connected, so an empty lounge costs nothing
+  // (a Cloudflare Durable Object can go to sleep).
+  startTimers() {
+    if (this.timer) return;
+    this.timer = setInterval(() => this.tick(), TICK_MS);
+    this.sweeper = setInterval(() => {
+      this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep();
+      // Drop connections that have gone silent (clients ping every 15 s).
+      const now = Date.now();
+      for (const l of this.lounges) for (const p of l.players.values()) {
+        if (p.connected && p.ws && now - (p.lastSeen || now) > 60_000) { try { p.ws.close(4002, 'timeout'); } catch {} this.detach(p, p.ws); }
+      }
+    }, 20_000);
+  }
+  stopTimersIfIdle() {
+    if (this.counts().total > 0 || [...this.byVisitor.values()].some((p) => p.graceTimer)) return;
+    clearInterval(this.timer); clearInterval(this.sweeper); this.timer = this.sweeper = null;
+  }
+  stop() { clearInterval(this.timer); clearInterval(this.sweeper); this.timer = this.sweeper = null; }
 
   counts() {
     let total = 0;
@@ -58,6 +75,7 @@ export class World {
 
   // -------------------------------------------------- connection lifecycle
   attach(ws, { visitorHash, name, look }) {
+    this.startTimers();
     let p = this.byVisitor.get(visitorHash);
     if (p) {
       // Reconnection (or the same visitor in a second tab): take over.
@@ -67,6 +85,7 @@ export class World {
       }
       p.ws = ws;
       p.connected = true;
+      p.lastSeen = Date.now();
       if (name) p.name = name;
       if (look !== undefined) p.look = validateLook(look);
       p.lounge.send({ t: 'join', player: this.publicPlayer(p) }, p.id);
@@ -79,7 +98,7 @@ export class World {
       p = {
         id: `v${(nextId++).toString(36)}`, visitorHash, ws, lounge, name: name || 'Visitor', look: validateLook(look),
         x: ROOM.spawn.x + (Math.random() - 0.5) * 2, z: ROOM.spawn.z + (Math.random() - 0.5) * 3, ry: Math.PI / 2,
-        anim: 'idle', seat: null, cup: false, connected: true, dirty: true, lastMoveAt: Date.now(), since: Date.now(),
+        anim: 'idle', seat: null, cup: false, connected: true, dirty: true, lastMoveAt: Date.now(), since: Date.now(), lastSeen: Date.now(),
       };
       lounge.players.set(p.id, p);
       this.recordArrival(p);
@@ -118,6 +137,7 @@ export class World {
     lounge.send({ t: 'leave', id: p.id });
     if (lounge.size === 0 && this.lounges.length > 1) this.lounges = this.lounges.filter((l) => l !== lounge);
     this.broadcastCounts();
+    this.stopTimersIfIdle();
   }
 
   // ---------------------------------------------- visiting history

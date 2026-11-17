@@ -20,7 +20,12 @@ async function boot() {
   let config;
   for (let attempt = 0; ; attempt++) {
     try { config = await api.config(); break; }
-    catch { status.textContent = 'The lounge is not answering yet. Trying again…'; await new Promise((r) => setTimeout(r, Math.min(10000, 1500 * (attempt + 1)))); }
+    catch {
+      status.textContent = attempt < 2
+        ? 'The lounge is not answering yet. Trying again…'
+        : 'Still waiting for the lounge server. If you are running it yourself, check the terminal where you ran "npm run dev" for an error (it needs Node.js 22.13+). Trying again…';
+      await new Promise((r) => setTimeout(r, Math.min(10000, 1500 * (attempt + 1))));
+    }
   }
   status.textContent = '';
   const clock = { ...DEFAULT_CLOCK, ...config.clock };
@@ -101,4 +106,15 @@ async function boot() {
   window.addEventListener('pagehide', () => net.leave());
 }
 
-boot();
+boot().catch((err) => {
+  // Never leave the visitor on a silent loading screen.
+  console.error(err);
+  const webgl = /webgl|context|renderer/i.test(String(err && (err.message || err)));
+  const status = document.getElementById('intro-status');
+  if (status) {
+    status.textContent = webgl
+      ? 'Your browser could not start 3D graphics (WebGL). Try enabling hardware acceleration in your browser settings, or a recent Chrome, Edge, Firefox or Safari.'
+      : `Something went wrong while opening the lounge: ${err && err.message ? err.message : err}. Try reloading the page.`;
+    status.classList.add('error');
+  }
+});

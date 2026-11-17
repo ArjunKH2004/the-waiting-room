@@ -205,7 +205,7 @@ describe('multiplayer', () => {
     assert.deepEqual(names.find((n) => n[0] === 'A'), ['A', true]);
     assert.deepEqual(names.find((n) => n[0] === 'Bee'), ['Bee', false]); // renamed via profile, still here
     assert.match(hist.visits[0].arrived, /^\d{2}:\d{2}$/);
-    const count = await until(() => [...B.inbox].reverse().find((m) => m.t === 'count'));
+    const count = await until(() => [...B.inbox].reverse().find((m) => m.t === 'count' && m.lounge === 1)); // wait for the post-leave count
     assert.equal(count.lounge, 1);
     B.ws.close();
   });

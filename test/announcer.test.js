@@ -22,7 +22,7 @@ function fakeElevenLabs() {
 // The current slot may be silent; find a voiced slot within the allowed window.
 function voicedSlot() {
   const cur = currentAnnouncementSlot(Date.now(), DEFAULT_CLOCK);
-  return [cur, cur + 1, cur - 1].find((s) => announcementForSlot(s, DEFAULT_CLOCK));
+  return [cur, cur + 1].find((s) => announcementForSlot(s, DEFAULT_CLOCK)); // not cur-1: it can expire mid-test
 }
 
 test('the set of announcements is small and finite', () => {

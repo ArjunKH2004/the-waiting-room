@@ -28,7 +28,8 @@ export function createLeanBean(scene, { onSpeak } = {}) {
   stool.position.set(home.x, 0, home.z - 0.05); scene.add(stool);
   stool.traverse((o) => { o.userData.interact = 'talk'; });
   av.root.traverse((o) => { o.userData.interact = 'talk'; });
-  let ry = 0, greetCooldown = 0, busy = 0, idleT = 8;
+  const RANGE = 6, WAVE_GAP = 12; // metres; seconds between waves
+  let ry = 0, greetCooldown = 0, busy = 0, idleT = 8, wasInRange = false, pendingWave = 0, talkCooldown = 0;
   return {
     avatar: av,
     stool,
@@ -38,10 +39,18 @@ export function createLeanBean(scene, { onSpeak } = {}) {
       let target = home.ry;
       if (self) {
         const dx = self.x - home.x, dz = self.z - home.z, d = Math.hypot(dx, dz);
-        if (d < 7) target = Math.atan2(dx, dz);
-        if (d < 3.6 && greetCooldown <= 0 && busy <= 0) { av.say(pick(GREETINGS)); av.playEmote('wave'); greetCooldown = 90; }
-        if (d > 8) greetCooldown = Math.min(greetCooldown, 20);
+        const inRange = d < RANGE;
+        if (inRange) target = Math.atan2(dx, dz); // watch you while you're near
+        // Each time you come into range: look at you and wave (at most every WAVE_GAP s).
+        if (inRange && !wasInRange && greetCooldown <= 0) { pendingWave = 0.5; greetCooldown = WAVE_GAP; }
+        wasInRange = inRange;
+      } else wasInRange = false;
+      if (pendingWave > 0 && (pendingWave -= dt) <= 0) {
+        // after she has turned to face you
+        av.playEmote('wave');
+        if (talkCooldown <= 0) { av.say(pick(GREETINGS)); talkCooldown = 60; }
       }
+      talkCooldown -= dt;
       if (busy > 0) target = machineYaw; // turned to the machine
       else if (idleT <= 0) { idleT = 10 + Math.random() * 14; if (Math.random() < 0.5) av.playEmote(Math.random() < 0.7 ? 'nod' : 'sigh'); }
       const diff = ((target - ry + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
