@@ -282,6 +282,7 @@ export function makePlane(liveryIdx = 0) {
 // "Jet airplane" by weirdybeardyman (OpenGameArt, CC0), converted to glTF with gear
 // up and gear down. Nose along +x, about half real size in the source file.
 
+const JET_BASE_TEX = 'models/aircraft/jet_livery_base.png';
 const JET_URLS = {
   down: 'models/aircraft/jet_gear_down.glb',
   up: 'models/aircraft/jet_gear_up.glb'
@@ -296,19 +297,75 @@ const ENGINE_TINTS = [
   0x6b6f73
 ];
 
+// Original liveries (no real airlines), painted onto the model's plain texture:
+// tail colour + a "0" emblem (Gate 0), a cheatline along each side, coloured winglets.
+// Layout of the texture (fractions): tail fin top-left (0..0.38 x 0..0.16); the two
+// fuselage sides are mirrored around y = 0.632 (window rows at ~0.60 and ~0.66).
+const JET_LIVERIES = [
+  { tail: '#1f5c63', line: '#1f5c63', accent: '#e0b23c', emblem: '#f3e9d2' }, // teal & gold
+  { tail: '#a4442b', line: '#a4442b', accent: '#f0c98a', emblem: '#fff4e2' }, // rust & cream
+  { tail: '#23365e', line: '#3f7fbf', accent: '#9cc8ea', emblem: '#ffffff' }, // navy & sky
+  { tail: '#5e2f55', line: '#5e2f55', accent: '#d98aa0', emblem: '#fbe8ee' }, // plum & rose
+  { tail: '#6b6f73', line: '#8a8f94', accent: '#c9ccd0', emblem: '#eeeeee' }, // the plane that never leaves: faded grey
+];
+const liveryMaps = new Map();
+function liveryTexture(baseTex, idx) {
+  const key = `${baseTex.uuid}:${idx}`;
+  if (liveryMaps.has(key)) return liveryMaps.get(key);
+  const L = JET_LIVERIES[idx % JET_LIVERIES.length];
+  const img = baseTex.image;
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d'); const W = c.width, H = c.height;
+  g.drawImage(img, 0, 0);
+  // tail fin
+  g.fillStyle = L.tail; g.fillRect(0, 0, W * 0.385, H * 0.16);
+  g.fillStyle = L.accent; g.fillRect(0, H * 0.135, W * 0.385, H * 0.012);
+  // "0" emblem on both faces of the fin
+  g.lineWidth = W * 0.012; g.strokeStyle = L.emblem;
+  for (const cx of [0.12, 0.26]) { g.beginPath(); g.ellipse(W * cx, H * 0.065, W * 0.028, H * 0.04, 0, 0, Math.PI * 2); g.stroke(); }
+  // cheatline: one band beside each window row (mirrored sides), away from the windows
+  const band = (y0, y1, col) => { g.fillStyle = col; g.fillRect(W * 0.0, H * y0, W * 0.98, H * (y1 - y0)); };
+  band(0.535, 0.565, L.line); band(0.529, 0.535, L.accent);
+  band(0.695, 0.725, L.line); band(0.725, 0.731, L.accent);
+  // winglets
+  g.fillStyle = L.accent; g.fillRect(W * 0.87, 0, W * 0.09, H * 0.05);
+  // put the windows and doors back on top (they are the dark pixels of the base)
+  const base = document.createElement('canvas'); base.width = W; base.height = H;
+  const bg = base.getContext('2d'); bg.drawImage(img, 0, 0);
+  const src = bg.getImageData(0, 0, W, H), dst = g.getImageData(0, 0, W, H);
+  for (let i = 0; i < src.data.length; i += 4) {
+    const r = src.data[i], gg = src.data[i + 1], b = src.data[i + 2];
+    if (r < 120 && gg < 130 && b > r) { dst.data[i] = r; dst.data[i + 1] = gg; dst.data[i + 2] = b; }
+  }
+  g.putImageData(dst, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.flipY = baseTex.flipY; t.anisotropy = 4;
+  liveryMaps.set(key, t);
+  return t;
+}
+
 let jetPromise = null;
 
 function loadJet() {
   if (!jetPromise) {
     const loader = new GLTFLoader();
 
+    // The body texture ships beside the models (the GLBs carry UVs but no image).
+    const base = new THREE.TextureLoader().loadAsync(assetUrl(JET_BASE_TEX)).then((t) => {
+      t.flipY = false; // glTF UV convention
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }).catch(() => null);
+
     jetPromise = Promise.all([
       loader.loadAsync(assetUrl(JET_URLS.down)),
-      loader.loadAsync(assetUrl(JET_URLS.up))
+      loader.loadAsync(assetUrl(JET_URLS.up)),
+      base
     ])
-      .then(([down, up]) => ({
+      .then(([down, up, baseTex]) => ({
         down: down.scene,
-        up: up.scene
+        up: up.scene,
+        baseTex
       }))
       .catch((e) => {
         console.warn(
@@ -376,10 +433,15 @@ function makeJetPlane(models, liveryIdx) {
       o.castShadow = true;
       o.receiveShadow = true;
       o.material = o.material.clone();
+      if (!o.material.map && models.baseTex && /^Livery$/i.test(o.material.name)) {
+        o.material.map = models.baseTex;
+        o.material.color.setHex(0xffffff);
+      }
 
       if (o.material.map) {
         o.material.emissive = new THREE.Color(0xffffff);
         o.material.emissiveMap = windowEmissive(o.material.map);
+        o.material.map = liveryTexture(o.material.map, liveryIdx);
         o.material.emissiveIntensity = 0;
         cabinMats.push(o.material);
       }
