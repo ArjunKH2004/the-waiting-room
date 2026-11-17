@@ -169,10 +169,14 @@ describe('multiplayer', () => {
     B.ws.send(JSON.stringify({ t: 'sit', seat: 28 }));
     await until(() => B.inbox.find((m) => m.t === 'seat-taken'));
 
+    // piano notes are only relayed from the piano bench
+    A.ws.send(JSON.stringify({ t: 'note', n: 60, on: 1 }));
+
     // chat, with HTML kept as text
     A.ws.send(JSON.stringify({ t: 'chat', text: '<b>hello</b>' }));
     const chat = await until(() => B.inbox.find((m) => m.t === 'chat'));
     assert.equal(chat.text, '<b>hello</b>');
+    assert.ok(!B.inbox.some((m) => m.t === 'note'), 'notes from someone not at the piano are dropped');
 
     // A drops and comes back within the grace period: same id, still seated
     A.ws.terminate();

@@ -14,7 +14,16 @@ import { buildChristmasTree, buildSnow } from './scene/festive.js';
 import { createLeanBean } from './npc.js';
 import { MUSIC, musicPosition, trackAt } from '../../shared/music.js';
 import { api } from './api.js';
-import { ROOM, SEATS, POINTS } from '../../shared/config.js';
+import { ROOM, SEATS, POINTS, PIANO } from '../../shared/config.js';
+
+// Piano keys (physical key positions, so it works on any keyboard layout), one continuous
+// keyboard from C3 to A#5: white keys Q W E R T Y U I O P Z X C V B N M , . /
+// black keys 2 3 5 6 7 9 0 S D F H J L ; '   (I = middle C).
+const PIANO_ORDER = ['KeyQ', 'Digit2', 'KeyW', 'Digit3', 'KeyE', 'KeyR', 'Digit5', 'KeyT', 'Digit6', 'KeyY', 'Digit7', 'KeyU',
+  'KeyI', 'Digit9', 'KeyO', 'Digit0', 'KeyP', 'KeyZ', 'KeyS', 'KeyX', 'KeyD', 'KeyC', 'KeyF', 'KeyV',
+  'KeyB', 'KeyH', 'KeyN', 'KeyJ', 'KeyM', 'Comma', 'KeyL', 'Period', 'Semicolon', 'Slash', 'Quote'];
+export const PIANO_CODES = Object.fromEntries(PIANO_ORDER.map((c, i) => [c, PIANO.low + i]));
+const PIANO_SEAT = SEATS.find((s) => s.piano);
 import { dayPhase, formatWorldTime, announcementForSlot, currentAnnouncementSlot } from '../../shared/timeline.js';
 
 const WALK_SPEED = 2.4;
@@ -29,6 +38,8 @@ const COFFEE_SPOT = { x: 15, z: -8.4 };
 // so everyone starts with it on; unticking it is remembered again from now on.)
 const QUALITY_KEY = 'wr.quality.v2';
 
+const seatLabel = (seat) => (seat.piano ? 'Play the piano' : seat.stool ? 'Sit at the counter' : 'Sit down');
+
 export class App {
   constructor({ canvas, net, audio, clock, hud, timeZone = 'Asia/Kolkata' }) {
     Object.assign(this, { canvas, net, audio, clock, hud });
@@ -41,6 +52,7 @@ export class App {
     this.selfId = null;
     this.self = null;
     this.input = { keys: new Set(), dragging: false, lastX: 0, lastY: 0 };
+    this.pianoDown = new Map(); // piano keys held: KeyboardEvent.code -> MIDI note
     this.cam = { yaw: Math.PI, pitch: 0.22, dist: 4.4, intro: 0, lookedAt: 0 };
     this.lastSent = { x: 0, z: 0, ry: 0, a: '', t: 0 };
     this.playedAnnouncements = new Set();
@@ -138,6 +150,7 @@ export class App {
       if (k !== 'escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !locked() && canLock && matchMedia('(pointer: fine)').matches) {
         try { c.requestPointerLock()?.catch?.(() => {}); } catch {}
       }
+      if (this.atPiano()) { this.pianoKeyDown(e); return; }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) {
         this.input.keys.add(k); if (k.startsWith('arrow')) e.preventDefault();
       }
@@ -153,8 +166,20 @@ export class App {
       else if (k === 'c') { e.preventDefault(); this.input.keys.clear(); this.hud.openBubble((t, done) => this.sendDraft(t, done)); }
       else if (k === 'l') { document.exitPointerLock?.(); document.getElementById('btn-face').click(); }
     });
-    window.addEventListener('keyup', (e) => this.input.keys.delete(e.key.toLowerCase()));
-    window.addEventListener('blur', () => this.input.keys.clear());
+    window.addEventListener('keyup', (e) => {
+      this.input.keys.delete(e.key.toLowerCase());
+      if (this.atPiano()) {
+        const n = PIANO_CODES[e.code];
+        if (n != null && this.pianoDown.has(e.code)) { this.pianoDown.delete(e.code); this.playNote(n, false); }
+        if (e.code === 'Space') this.pedal(false);
+      }
+    });
+    window.addEventListener('blur', () => { this.input.keys.clear(); this.blurAt = performance.now(); this.releasePiano(); });
+    // At the piano, Esc (which also frees the mouse) means "stop playing".
+    document.addEventListener('pointerlockchange', () => {
+      if (locked() || !this.atPiano() || typing() || document.hidden || performance.now() - (this.blurAt || 0) < 500) return;
+      this.net.send({ t: 'stand' });
+    });
     const I = this.input;
     this.isLocked = locked;
     // Mouse: click once to capture it, then moving the mouse turns the camera (like most
@@ -219,6 +244,11 @@ export class App {
     const p = hit.point, s = this.self;
     let o = hit.object; while (o && !o.userData.interact) o = o.parent;
     if (o?.userData.interact === 'talk') return { kind: 'talk', label: 'Talk to LeanBean (coffee, music)', point: p };
+    if (o?.userData.interact === 'piano') {
+      if (s.seat === PIANO_SEAT.id) return { kind: 'stand', label: 'Stop playing' };
+      const taken = this.seatsTaken.has(PIANO_SEAT.id) && this.seatsTaken.get(PIANO_SEAT.id) !== this.selfId;
+      return { kind: 'sit', seat: PIANO_SEAT, taken, label: taken ? 'Someone is playing the piano' : 'Play the piano', point: p };
+    }
     if (o?.userData.interact === 'coffee') return { kind: 'coffee', label: s.cup ? 'Hand your cup back to LeanBean' : 'Ask LeanBean for a coffee', point: p };
     const xz = (q) => Math.hypot(q.x - p.x, q.z - p.z);
     let seat = null, bd = 0.5;
@@ -226,7 +256,7 @@ export class App {
     if (seat) {
       if (s.seat === seat.id) return { kind: 'stand', label: 'Stand up' };
       const taken = this.seatsTaken.has(seat.id) && this.seatsTaken.get(seat.id) !== this.selfId;
-      return { kind: 'sit', seat, taken, label: taken ? 'Someone is sitting there' : seat.stool ? 'Sit at the counter' : 'Sit down', point: p };
+      return { kind: 'sit', seat, taken, label: taken ? 'Someone is sitting there' : seatLabel(seat), point: p };
     }
     if (xz(POINTS.kiosk) < 0.9 && p.y < 1.9) return { kind: 'kiosk', label: 'Leave a message', point: p };
     if (p.z < ROOM.backZ + 0.4 && p.y > 2 && Math.abs(p.x) < 6) return { kind: 'archive', label: 'Read every message', point: p };
@@ -241,9 +271,9 @@ export class App {
     switch (t.kind) {
       case 'stand': this.net.send({ t: 'stand' }); return true;
       case 'sit': {
-        if (t.taken) { this.hud.notice('Someone is already sitting there.'); return true; }
+        if (t.taken) { this.hud.notice(t.seat.piano ? 'Someone is playing the piano.' : 'Someone is already sitting there.'); return true; }
         if (s.seat != null) this.net.send({ t: 'stand' });
-        const seat = t.seat, front = { x: seat.x + Math.sin(seat.yaw) * 0.75, z: seat.z + Math.cos(seat.yaw) * 0.75 };
+        const seat = t.seat, front = seat.out || { x: seat.x + Math.sin(seat.yaw) * 0.75, z: seat.z + Math.cos(seat.yaw) * 0.75 };
         if (Math.hypot(front.x - s.x, front.z - s.z) < 1.0) this.net.send({ t: 'sit', seat: seat.id });
         else this.walkTo(front, () => this.net.send({ t: 'sit', seat: seat.id }), 0.9);
         return true;
@@ -353,7 +383,11 @@ export class App {
       else { const title = MUSIC.tracks[m.track]?.title; if (title) { this.leanBean.playing(title); this.hud.notice(`${m.by} asked LeanBean for ${title}.`); } }
       this.musicT = 0;
     });
-    on('join', (m) => { this.upsertPlayer(m.player); this.hud.peopleChanged(); });
+    on('join', (m) => {
+      const isNew = !this.players.has(m.player.id) && m.player.id !== this.selfId;
+      this.upsertPlayer(m.player); this.hud.peopleChanged();
+      if (isNew) this.audio.joinChime();
+    });
     on('leave', (m) => { this.removePlayer(m.id); this.hud.peopleChanged(); });
     on('away', (m) => { const p = this.players.get(m.id); if (p) p.away = m.away; });
     on('count', (m) => this.hud.setCounts(m.lounge, m.total));
@@ -368,16 +402,38 @@ export class App {
       for (const [sid, pid] of this.seatsTaken) if (pid === m.id) this.seatsTaken.delete(sid);
       if (m.seat != null) this.seatsTaken.set(m.seat, m.id);
       if (m.id === this.selfId && this.self) {
+        const was = this.atPiano();
         this.self.seat = m.seat;
+        const now = this.atPiano();
+        if (now && !was) {
+          this.input.keys.clear(); this.hud.pianoPanel(true);
+          // Look over your shoulder at the keys.
+          this.cam.yaw = SEATS[m.seat].yaw + Math.PI; this.cam.pitch = 0.6; this.cam.dist = Math.min(this.cam.dist, 2.8);
+        }
+        if (was && !now) { this.releasePiano(); this.hud.pianoPanel(false); }
         if (m.seat == null && m.x != null) { this.self.x = m.x; this.self.z = m.z; }
         return;
       }
       const p = this.players.get(m.id); if (!p) return;
+      if (p.seat != null && SEATS[p.seat]?.piano && m.seat !== p.seat) { this.audio.pianoAllOff(m.id); this.lounge.piano.releaseAll(); }
       p.seat = m.seat;
       if (m.seat != null) { const s = SEATS[m.seat]; p.tx = p.x = s.x; p.tz = p.z = s.z; p.tr = s.yaw; }
       else if (m.x != null) { p.tx = m.x; p.tz = m.z; }
     });
-    on('seat-taken', () => this.hud.notice('Someone is already sitting there.'));
+    on('seat-taken', (m) => this.hud.notice(SEATS[m.seat]?.piano ? 'Someone is playing the piano.' : 'Someone is already sitting there.'));
+    on('note', (m) => {
+      const p = this.players.get(m.id); if (!p || m.id === this.selfId) return;
+      this.lounge.piano.press(m.n, !!m.on);
+      this.hud.pianoKey(m.n, !!m.on);
+      if (!m.on) return this.audio.pianoOff(m.id, m.n);
+      // Heard across the lounge, quieter with distance; panned to where the piano is.
+      const cam = this.camera.position, d = Math.hypot(cam.x - PIANO.x, cam.z - PIANO.z);
+      const gain = Math.min(1, 1.15 / (1 + (d / 7) ** 2));
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+      const pan = ((PIANO.x - cam.x) * right.x + (PIANO.z - cam.z) * right.z) / Math.max(1, d);
+      this.audio.pianoOn(m.id, m.n, { gain, pan });
+      p.avatar.tapKey(m.n < 65 ? -1 : 1);
+    });
     on('emote', (m) => { if (m.id === this.selfId) return; this.players.get(m.id)?.avatar.playEmote(m.e); });
     on('chat', (m) => {
       if (this.muted.has(m.id)) return;
@@ -483,7 +539,7 @@ export class App {
 
   interactionTarget() {
     const s = this.self; if (!s) return null;
-    if (s.seat != null) return { kind: 'stand', label: 'Stand up' };
+    if (s.seat != null) return { kind: 'stand', label: SEATS[s.seat]?.piano ? 'Stop playing' : 'Stand up' };
     const d = (p) => Math.hypot(p.x - s.x, p.z - s.z);
     if (d({ x: POINTS.kiosk.x, z: POINTS.kiosk.z + 0.8 }) < 1.6) return { kind: 'kiosk', label: 'Leave a message' };
     if (d(COFFEE_SPOT) < 2.4) return { kind: 'talk', label: 'Talk to LeanBean (coffee, music)' };
@@ -493,12 +549,49 @@ export class App {
       const dist = d(seat);
       if (dist < bd) { bd = dist; best = seat; }
     }
-    if (best) return { kind: 'sit', seat: best, label: best.stool ? 'Sit at the counter' : 'Sit down' };
+    if (best) return { kind: 'sit', seat: best, label: seatLabel(best) };
     if (s.z < -6.5 && Math.abs(s.x) < 6) return { kind: 'archive', label: 'Read every message' };
     if (s.z < -6.5 && s.x < -8) return { kind: 'lists', label: 'Read the latest and most helpful messages' };
     if (s.x > 15.5 && s.z > -7.5 && s.z < 7.5) return { kind: 'boards', label: "See who's here and who has passed through" };
     return null;
   }
+  // ------------------------------------------------------------ piano
+  atPiano() { const s = this.self; return !!(s && s.seat != null && SEATS[s.seat]?.piano); }
+
+  /** Keys while seated at the piano: notes, Space = sustain pedal, Esc/Backspace = get up. */
+  pianoKeyDown(e) {
+    this.pianoDown ||= new Map();
+    const n = PIANO_CODES[e.code];
+    if (n != null && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (!e.repeat && !this.pianoDown.has(e.code)) { this.pianoDown.set(e.code, n); this.playNote(n, true); }
+      return;
+    }
+    if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.pedal(true); return; }
+    if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); this.net.send({ t: 'stand' }); return; }
+    if (e.key === 'Enter') { e.preventDefault(); document.exitPointerLock?.(); this.hud.focusChat(); }
+  }
+
+  playNote(n, on) {
+    this.audio.start();
+    if (on) this.audio.pianoOn(this.selfId, n); else this.audio.pianoOff(this.selfId, n);
+    this.lounge.piano.press(n, on);
+    this.hud.pianoKey(n, on);
+    if (on) this.self?.avatar.tapKey(n < 65 ? -1 : 1);
+    this.net.send({ t: 'note', n, on: on ? 1 : 0 });
+  }
+
+  pedal(down) { this.audio.pianoPedal(this.selfId, down); this.hud.pianoPedal(down); }
+
+  /** Lift every key we are holding (got up, or the window lost focus). */
+  releasePiano() {
+    if (!this.pianoDown?.size && !this.audio.piano) return;
+    for (const n of this.pianoDown?.values() || []) { this.lounge.piano.press(n, false); this.hud.pianoKey(n, false); this.net.send({ t: 'note', n, on: 0 }); }
+    this.pianoDown?.clear();
+    this.audio.pianoAllOff(this.selfId);
+    this.hud.pianoPedal(false);
+  }
+
   interact() {
     // What the crosshair is on takes priority; otherwise whatever is nearby.
     if (this.aim && this.aim.kind !== 'none' && this.perform(this.aim)) return;
@@ -674,7 +767,7 @@ export class App {
       const seat = s.seat != null ? SEATS[s.seat] : null;
       s.avatar.root.position.set(s.x, 0, s.z);
       s.avatar.root.rotation.y = s.ry;
-      s.avatar.update(dt, { speed: s.speed, sitting: !!seat, seatHeight: seat?.stool ? 0.75 : (seat && Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45) });
+      s.avatar.update(dt, { speed: s.speed, sitting: !!seat, piano: !!seat?.piano, seatHeight: seat?.stool ? 0.75 : (seat && Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45) });
       this.sendState(performance.now());
       // While the mouse is captured, the crosshair picks the target (a few times a second).
       this.aimT = (this.aimT || 0) - dt;
@@ -684,7 +777,7 @@ export class App {
       }
       const aimed = this.aim && this.aim.kind !== 'none' ? this.aim : null;
       const t = aimed || this.interactionTarget();
-      this.hud.prompt(t ? t.label : null);
+      this.hud.prompt(t && !seat?.piano ? t.label : null); // at the piano, its own panel explains the keys
     }
     for (const p of this.players.values()) {
       const k = Math.min(1, dt * 8);
@@ -697,7 +790,7 @@ export class App {
       const seat = p.seat != null ? SEATS[p.seat] : null;
       p.avatar.root.position.set(p.x, 0, p.z);
       p.avatar.root.rotation.y = p.ry;
-      p.avatar.update(dt, { speed: seat ? 0 : p.speed, sitting: !!seat, seatHeight: seat?.stool ? 0.75 : (seat && Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45) });
+      p.avatar.update(dt, { speed: seat ? 0 : p.speed, sitting: !!seat, piano: !!seat?.piano, seatHeight: seat?.stool ? 0.75 : (seat && Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45) });
     }
 
     // shared announcements: everyone hears the same one at the same moment

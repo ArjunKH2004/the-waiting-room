@@ -139,6 +139,12 @@ close, greet them, and brew a coffee when asked. LeanBean is not a visitor: they
 are never counted or shown on the people boards. They speak in a babbling, Animal Crossing-style voice, synthesised
 letter by letter, heard only near the counter. Everyone, LeanBean included, wears a nametag.
 
+**The piano** stands on the carpet by the coffee corner. Press E at it to sit and play: white keys Q–P and Z–/,
+black keys 2 3 5 6 7 9 0 and S D F H J L ; ' (C3 to A#5, I is middle C), Space for the sustain pedal, Esc to get up.
+The notes are synthesised in the browser and relayed live (`note` messages, only from whoever is on the bench, not
+stored), so everyone in the lounge hears them, quieter with distance. A soft two-note bell plays when someone
+walks into the lounge.
+
 ## Announcer voice
 
 Announcements are voiced with [ElevenLabs](https://elevenlabs.io) when `ELEVENLABS_API_KEY` is set, otherwise

@@ -50,7 +50,48 @@ export function createHud({ onChat }) {
   });
   sayInput.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== sayInput) closeBubble(); }, 0));
 
+  // ---- piano panel: a mini keyboard showing which computer key plays which note
+  const PIANO_LABELS = ['Q', '2', 'W', '3', 'E', 'R', '5', 'T', '6', 'Y', '7', 'U', 'I', '9', 'O', '0', 'P', 'Z', 'S', 'X', 'D', 'C', 'F', 'V', 'B', 'H', 'N', 'J', 'M', ',', 'L', '.', ';', '/', "'"];
+  const PIANO_LOW = 48;
+  let pianoEl = null; const pianoKeys = new Map(); const lit = new Map();
+  function buildPiano() {
+    pianoEl = document.createElement('div');
+    pianoEl.id = 'piano-panel'; pianoEl.hidden = true;
+    const kb = document.createElement('div'); kb.className = 'pk-board';
+    const black = new Set([1, 3, 6, 8, 10]);
+    let w = 0;
+    PIANO_LABELS.forEach((label, i) => {
+      const n = PIANO_LOW + i, isBlack = black.has(n % 12);
+      const k = document.createElement('div');
+      k.className = isBlack ? 'pk black' : 'pk white';
+      k.style.left = isBlack ? `calc(${w} * var(--pk-w) - var(--pk-bw) / 2)` : `calc(${w} * var(--pk-w))`;
+      if (!isBlack) w++;
+      const b = document.createElement('b'); b.textContent = label; k.append(b);
+      if (n % 12 === 0 && !isBlack) { const c = document.createElement('i'); c.textContent = `C${Math.floor(n / 12) - 1}`; k.append(c); }
+      kb.append(k); pianoKeys.set(n, k);
+    });
+    kb.style.setProperty('--pk-n', w);
+    const help = document.createElement('p');
+    help.className = 'pk-help';
+    help.innerHTML = '<kbd>Space</kbd> sustain pedal <span class="pk-pedal">●</span> · <kbd>Esc</kbd> stop playing · <kbd>Enter</kbd> chat';
+    pianoEl.append(kb, help);
+    hud.append(pianoEl);
+  }
+
   return {
+    pianoPanel(show) {
+      if (!pianoEl) buildPiano();
+      pianoEl.hidden = !show;
+      document.querySelector('.hud-bottom-center')?.toggleAttribute('hidden', show);
+      if (!show) { for (const k of pianoKeys.values()) k.classList.remove('on'); lit.clear(); pianoEl.classList.remove('pedal'); }
+    },
+    /** Light a key (yours or another player's) while it is down. */
+    pianoKey(n, on) {
+      const k = pianoKeys.get(n); if (!k) return;
+      const c = Math.max(0, (lit.get(n) || 0) + (on ? 1 : -1)); lit.set(n, c);
+      k.classList.toggle('on', c > 0);
+    },
+    pianoPedal(down) { pianoEl?.classList.toggle('pedal', !!down); },
     handlers,
     openBubble(draft) {
       // Free the mouse while typing: with pointer lock on, the browser swallows Esc

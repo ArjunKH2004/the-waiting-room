@@ -3,7 +3,7 @@
 // All lounges share the same clock, so the day-night cycle, aircraft and
 // boards are identical everywhere.
 
-import { LIMITS, ROOM, SEATS, POINTS, EMOTES } from '../shared/config.js';
+import { LIMITS, ROOM, SEATS, POINTS, EMOTES, PIANO } from '../shared/config.js';
 import { cleanText, holdReason } from './messages.js';
 import { RateLimiter } from './ratelimit.js';
 import { validateLook } from '../shared/avatar.js';
@@ -39,6 +39,7 @@ export class World {
     this.emoteLimiter = new RateLimiter({ windowMs: 3_000, max: 6 });
     this.musicLimiter = new RateLimiter({ windowMs: 10_000, max: 1 });
     this.typingLimiter = new RateLimiter({ windowMs: 2_000, max: 24 });
+    this.noteLimiter = new RateLimiter({ windowMs: 2_000, max: 90 }); // key down + key up, fast playing
     this.timer = null; this.sweeper = null;
   }
 
@@ -48,7 +49,7 @@ export class World {
     if (this.timer) return;
     this.timer = setInterval(() => this.tick(), TICK_MS);
     this.sweeper = setInterval(() => {
-      this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep(); this.typingLimiter.sweep();
+      this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep(); this.typingLimiter.sweep(); this.noteLimiter.sweep();
       // Drop connections that have gone silent (clients ping every 15 s).
       const now = Date.now();
       for (const l of this.lounges) for (const p of l.players.values()) {
@@ -172,6 +173,7 @@ export class World {
       case 'emote': return this.onEmote(p, msg);
       case 'chat': return this.onChat(p, msg);
       case 'typing': return this.onTyping(p, msg);
+      case 'note': return this.onNote(p, msg);
       case 'cup': return this.onCup(p, msg);
       case 'profile': return this.onProfile(p, msg);
       case 'music': return this.onMusic(p, msg);
@@ -218,9 +220,10 @@ export class World {
     const s = SEATS[p.seat];
     p.lounge.seats.delete(p.seat);
     p.seat = null; p.anim = 'idle';
-    // Step out in front of the seat.
-    p.x = Math.min(ROOM.maxX, Math.max(ROOM.minX, s.x + Math.sin(s.yaw) * 0.8));
-    p.z = Math.min(ROOM.maxZ, Math.max(ROOM.minZ, s.z + Math.cos(s.yaw) * 0.8));
+    // Step out in front of the seat (or to its own way out, like the piano bench).
+    const out = s.out || { x: s.x + Math.sin(s.yaw) * 0.8, z: s.z + Math.cos(s.yaw) * 0.8 };
+    p.x = Math.min(ROOM.maxX, Math.max(ROOM.minX, out.x));
+    p.z = Math.min(ROOM.maxZ, Math.max(ROOM.minZ, out.z));
     p.lastMoveAt = Date.now();
     p.lounge.send({ t: 'seat', id: p.id, seat: null, x: p.x, z: p.z });
   }
@@ -248,6 +251,15 @@ export class World {
     if (this.typingLimiter.take(p.visitorHash)) return; // a later update or the final chat line follows
     if (clean && holdReason(clean, '') === 'language') clean = clean.replace(/\S/g, (c, i) => (i % 3 === 0 ? c : '•'));
     p.lounge.send({ t: 'typing', id: p.id, text: clean, done: !!done }, p.id);
+  }
+
+  /** Piano: whoever sits at the piano bench plays notes everyone nearby hears.
+   *  n = MIDI note (PIANO.low..high), on = key down (true) / up (false). Not stored. */
+  onNote(p, { n, on }) {
+    if (p.seat == null || !SEATS[p.seat]?.piano) return;
+    if (!Number.isInteger(n) || n < PIANO.low || n > PIANO.high) return;
+    if (this.noteLimiter.take(p.visitorHash)) return;
+    p.lounge.send({ t: 'note', id: p.id, n, on: on ? 1 : 0 }, p.id);
   }
 
   /** A visitor asks LeanBean for a song: everyone in the lounge switches to it. */

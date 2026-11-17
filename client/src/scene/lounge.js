@@ -3,6 +3,7 @@
 // see docs/ASSETS.md for replacing pieces with GLB models.
 import * as THREE from 'three';
 import { uiFont } from '../fonts.js';
+import { buildPiano } from './piano.js';
 import { SEATS, ROOM, POINTS } from '../../../shared/config.js';
 import { terrazzo, carpet, woodPanels, canvasTexture } from './textures.js';
 import { dotMatrixSign } from './dotMatrix.js';
@@ -111,6 +112,11 @@ export function buildLounge() {
   const seatObjs = buildSeating(SEATS, M);
   for (const o of seatObjs.meshes) add(o);
   colliders.push(...seatObjs.colliders);
+
+  // ---------------------------------------------------------- piano
+  const piano = buildPiano();
+  add(piano.group, { cast: true });
+  colliders.push(piano.collider);
 
   // ---------------------------------------------------------- kiosk
   const kiosk = new THREE.Group();
@@ -271,7 +277,7 @@ export function buildLounge() {
   }
 
   return {
-    group, colliders, boards, glass: { glassMat, reflectMat, reflect },
+    group, colliders, boards, piano, glass: { glassMat, reflectMat, reflect },
     lights: { points: lights, coffee: coffeeLight, strips: M.lightStrip, lamps: lampMat },
     clock: { hourHand, minHand }, kioskScreen: screen,
   };
@@ -280,8 +286,8 @@ export function buildLounge() {
 function buildSeating(seats, M) {
   const meshes = [];
   const colliders = [];
-  const benches = seats.filter((s) => !s.stool && Math.abs(s.yaw % Math.PI) < 0.01);
-  const armchairs = seats.filter((s) => !s.stool && Math.abs(s.yaw % Math.PI) >= 0.01);
+  const benches = seats.filter((s) => !s.stool && !s.piano && Math.abs(s.yaw % Math.PI) < 0.01);
+  const armchairs = seats.filter((s) => !s.stool && !s.piano && Math.abs(s.yaw % Math.PI) >= 0.01);
   const stools = seats.filter((s) => s.stool);
 
   const cushionGeo = new THREE.BoxGeometry(0.56, 0.09, 0.5);

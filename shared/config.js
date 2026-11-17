@@ -33,6 +33,10 @@ export const APRON = {
   gateNoseZ: 25,
 };
 
+// The upright piano on the right-hand carpet; its keys face -x (towards the seats).
+// Playable from the bench: notes C3 (MIDI 48) to A#5 (82).
+export const PIANO = { x: 15.3, z: 1.1, benchGap: 0.95, low: 48, high: 82 };
+
 // Seats. Each seat: position of the seat surface centre and facing yaw (rotation.y).
 // yaw 0 faces +z (towards the windows), Math.PI faces the back wall.
 function buildSeats() {
@@ -53,6 +57,9 @@ function buildSeats() {
   seats.push({ id: seats.length, x: 3.2, z: 7.6, yaw: -0.25 });
   // Coffee corner stools (facing the counter).
   for (let i = 0; i < 3; i++) seats.push({ id: seats.length, x: 13.6 + i * 1.3, z: -7.9, yaw: Math.PI, stool: true });
+  // The piano bench, facing the keys (+x). You get on and off from behind it (out).
+  const bx = +(PIANO.x - PIANO.benchGap).toFixed(2);
+  seats.push({ id: seats.length, x: bx, z: PIANO.z, yaw: Math.PI / 2, piano: true, out: { x: +(bx - 0.9).toFixed(2), z: PIANO.z } });
   return seats;
 }
 export const SEATS = buildSeats();
