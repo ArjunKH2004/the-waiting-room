@@ -30,7 +30,7 @@ migrations_dir = "worker/migrations"
 [vars]
 TIMEZONE = "Asia/Kolkata"
 TRUST_PROXY = "1"
-ALLOWED_ORIGINS = "https://the-waiting-room.k-h-arjun.workers.dev"
+ALLOWED_ORIGINS = "https://thewaitingroom.pages.dev"
 
 # Secrets are set with `npx wrangler secret put NAME` (never in this file):
 # HASH_SECRET, ADMIN_TOKEN, ELEVENLABS_API_KEY (optional)
