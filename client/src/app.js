@@ -95,6 +95,7 @@ export class App {
     this.colliders = this.lounge.colliders;
     this.tree = buildChristmasTree(this.lounge.group, this.colliders);
     this.snow = buildSnow(this.scene);
+    this.audio.musicResync = () => { this.musicT = 0; };
     this.leanBean = createLeanBean(this.scene, {
       onSpeak: (text, at) => {
         if (this.mode !== 'lounge' || !this.self) return;
