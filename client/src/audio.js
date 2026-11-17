@@ -152,6 +152,28 @@ export class AudioEngine {
       console.error('[Audio] Music failed to load:', el.currentSrc, el.error);
     });
 
+    // Some hosts (e.g. a static site or CDN without byte ranges) serve the file
+    // whole, and then the browser cannot jump to a song's timestamp while it is
+    // still streaming. Download the mix once in the background and switch to the
+    // local copy, so song requests can always seek. Streaming plays meanwhile.
+    this.musicLocal = false;
+    fetch(assetUrl(MUSIC.url))
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((blob) => {
+        if (!blob || !blob.size) return;
+        const wasPlaying = !el.paused;
+        const t = el.currentTime;
+        el.src = URL.createObjectURL(blob);
+        el.addEventListener('loadedmetadata', () => {
+          this.musicLocal = true;
+          this.lastSeekAt = 0;
+          el.currentTime = t;
+          if (wasPlaying) el.play().catch(() => {});
+          this.musicResync?.();
+        }, { once: true });
+      })
+      .catch((err) => console.warn('[Audio] Could not cache the music locally:', err));
+
     this.musicGain = ctx.createGain();
     this.musicGain.gain.value = 0;
 
@@ -209,12 +231,17 @@ export class AudioEngine {
       });
     }
 
-    if (
-      el.readyState >= 1 &&
-      Math.abs(el.currentTime - want) > 1.5 &&
-      Math.abs(el.currentTime - want) < MUSIC.duration - 1.5
-    ) {
-      el.currentTime = want;
+    const drift = Math.abs(el.currentTime - want);
+    if (el.readyState >= 1 && drift > 1.5 && drift < MUSIC.duration - 1.5) {
+      // Only seek where the browser can: anywhere once the mix is cached locally,
+      // otherwise within what it reports as seekable. Never retry more than every
+      // few seconds, so a failed seek can't keep restarting the song.
+      const now = performance.now();
+      const canSeek = this.musicLocal || [...Array(el.seekable.length).keys()].some((i) => want >= el.seekable.start(i) && want <= el.seekable.end(i));
+      if (canSeek && now - (this.lastSeekAt || 0) > 4000) {
+        this.lastSeekAt = now;
+        el.currentTime = want;
+      }
     }
   }
 
