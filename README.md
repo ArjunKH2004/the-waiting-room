@@ -1,0 +1,194 @@
+# The Waiting Room
+
+*Somewhere between where you are and where you want to be.*
+
+A browser-based, multiplayer 3D airport waiting lounge. Visitors put together their own character, sit, watch
+aircraft through the windows as the day turns to night, talk if they want to, and leave messages on a split-flap
+board for strangers who will arrive later. Messages are numbered, dated and kept permanently.
+
+There are no scores, quests, NPCs or fake visitors. Everyone you see in the lounge is a real person.
+
+## Running it
+
+Requires Node.js 22.13+.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Open http://localhost:5173. This runs the API/WebSocket server (port 8787, SQLite in `data/`) and the Vite dev
+server together. Open a second browser window to see multiplayer.
+
+Production build, served by the Node server on one port:
+
+```bash
+npm run build
+```
+
+```bash
+ADMIN_TOKEN=... HASH_SECRET=... DATABASE_URL=postgres://... npm start
+```
+
+Tests (unit, HTTP, WebSocket; add `TEST_DATABASE_URL` to also run them against PostgreSQL):
+
+```bash
+npm test
+```
+
+## Controls
+
+| | |
+| --- | --- |
+| Click | capture the mouse; then just move it to look around. Esc shows the pointer for buttons; the camera keeps following it and any key or click captures it again |
+| W A S D / arrows | walk, relative to where you're looking |
+| Hold Shift | run |
+| Space | jump |
+| Hold middle mouse button | zoom in on what you're looking at |
+| C | say something in a speech bubble above your head (52 characters) |
+| E, or click with the crosshair on it | sit / stand, use the kiosk, take a coffee, read the boards |
+| Scroll | camera closer / further |
+| Enter | talk in the chat box |
+| 1 – 5 | wave, nod, shrug, sigh, dance |
+| E / click on what the crosshair points at | sit, take a coffee from LeanBean, use the kiosk, read a board |
+| R | message archive |
+| P | people in this lounge |
+| M | mute |
+| L | change how you look |
+| H | help |
+
+On touch screens: drag to look, tap the floor to walk there, tap a seat or the kiosk to use it.
+
+## How it fits together
+
+```
+shared/            config.js (layout, seats, limits) and timeline.js (the shared clock)
+server/            index.js (HTTP API, static files, WebSocket), room.js (lounges),
+                   db.js (PostgreSQL or SQLite), messages.js (validation, safeguards), ratelimit.js
+client/src/        app.js (render loop, movement, sync), avatar.js + blocky.js + pixelArt.js (visitors),
+                   scene/ (lounge, exterior, day cycle, aircraft, split-flap boards),
+                   ui/ (character creator, kiosk, archive, HUD), audio.js (synthesised sound), net.js
+client/public/     static assets
+test/              node:test suites
+```
+
+**Shared time.** Everything that changes over time - sky, sun and moon, lighting, aircraft movements, the
+departure and arrival boards, announcements - is a pure function of the server clock in `shared/timeline.js`.
+Clients synchronise their clock with the server and compute the same world locally, so visitors in the same
+instance see the same plane take off at the same moment without the server streaming it. Time keeps moving
+whether or not anyone is there.
+
+**Multiplayer.** A plain WebSocket server (`ws`). Each lounge instance holds up to 24 visitors; when one is full
+another opens. Clients send their position ~10×/s; the server clamps it to the room, rejects impossible speeds,
+assigns seats first-come-first-served and relays chat and gestures. A dropped connection keeps its place for 12
+seconds so a reconnect is seamless.
+
+**Characters.** Blocky voxel characters built entirely in code (`client/src/blocky.js`): a big cube head with a
+pixel-art face, a small boxy body, mitten hands and chunky shoes. Faces, hair and clothes are painted pixel by pixel
+on 16x16 canvases (`client/src/pixelArt.js`) and shown with nearest-neighbour filtering. Visitors enter a name (required; shown above them) and choose:
+
+- **Body:** skin tone.
+- **Face:** eyes, brows, mouth and glasses.
+- **Hair:** style and colour. Hair is a shell around the head with transparent pixels, plus blocks for buns,
+  ponytails, braids and similar.
+- **Clothes:** outfit and outfit colour.
+- **Hats** and **extras** (scarf, backpack, headphones, earrings, moustache, blush, freckles).
+
+All animation (walking, sitting, gestures, holding a cup) is procedural. A look is a small object of option ids
+(`shared/avatar.js`); the server validates it against the same lists.
+
+**Message boards.** Three split-flap boards on the back wall:
+
+- **Big centre board (live feed):** every new message appears the moment it is received and stays for 10 seconds;
+  messages arriving together queue. With nothing new, older messages resurface one at a time.
+- **Upper left, "Latest messages":** the 8 newest, newest at the top in green.
+- **Lower left, "Most helpful":** the 8 messages with the most Helpful marks.
+
+On the right-hand wall, **In the lounge now** lists everyone currently in your lounge (name, arrival time, and
+waiting / seated / walking / with coffee / away). **Visiting history** shows recent arrivals and departures,
+recorded by the server across all lounges. Visitors mark messages Helpful in the archive (one mark per
+visitor per message, can be undone, not on your own message); counts update live for everyone.
+
+**Messages.** Serial numbers and timestamps come from the database and server clock, never from the browser.
+Moderation only changes a message's status; nothing is deleted and numbers are never reused or renumbered.
+Withheld messages stay in the archive as numbered entries. See [`docs/DECISIONS.md`](docs/DECISIONS.md).
+
+## Seasonal touches
+
+A voxel Christmas tree with twinkling lights and presents stands by the coffee corner, and light snow falls outside
+the windows. Both live in `client/src/scene/festive.js`; remove the two `build…` calls in `app.js` to put them
+away after the holidays.
+
+**Music.** A Christmas "empty mall" mix plays as part of the ambience at 50% (Music slider in Sound settings). It
+is shared per lounge: talk to LeanBean to pick one of six songs (at their timestamps in the mix) or to pause or
+resume it, and everyone in the lounge hears the change, with a note saying who asked. Without a request the mix
+follows the shared clock, looping. During announcements the music fades to 10% and back. Track list:
+`shared/music.js`.
+
+**LeanBean** is the barista at the coffee corner. They sit on a stool inside the counter, turn to whoever comes
+close, greet them, and brew a coffee when asked. LeanBean is not a visitor: they run locally in each browser and
+are never counted or shown on the people boards. They speak in a babbling, Animal Crossing-style voice, synthesised
+letter by letter, heard only near the counter. Everyone, LeanBean included, wears a nametag.
+
+## Announcer voice
+
+Announcements are voiced with [ElevenLabs](https://elevenlabs.io) when `ELEVENLABS_API_KEY` is set, otherwise
+with the browser's built-in speech. The key stays on the server.
+
+- **What gets voiced:** clients only ask for the current announcement slot, and the server works out the text, so
+  the key can't be used for anything else.
+- **Cost:** there are about 30 distinct announcements (~2,400 characters). Each is generated once and cached as an
+  MP3 in `data/announcements/`.
+- **Generate them all up front** (so no visitor waits for the first one):
+
+```bash
+ELEVENLABS_API_KEY=... npm run announcements
+```
+
+Choose a voice with `ELEVENLABS_VOICE_ID` (the default is a calm British female voice from ElevenLabs' library;
+check it is in your account's voice list). In the browser, the voice plays after the chime through a light PA
+treatment: band-limited, with a small room echo.
+
+## Moderation
+
+Set `ADMIN_TOKEN` and open `/admin`. Messages that contain links, email addresses, handles, long numbers (phone
+numbers, IDs) or words from `server/blocklist.txt` wait for review; they still get their serial number straight
+away. Visitors can report messages; three reports (configurable) send a message back to review. Set
+`PREMODERATE=1` to review every message before it appears.
+
+## Deployment
+
+The simplest deployment is one Node process (`npm run build && npm start`) behind HTTPS with PostgreSQL. Run a
+single server process: lounge state and rate limits live in memory.
+
+To host the client separately (for example Cloudflare Pages), build it with the server's URL and allow the
+client's origin on the server:
+
+```bash
+VITE_SERVER_URL=https://lounge-api.example.org npm run build
+```
+
+Then deploy `client/dist/`, and set `ALLOWED_ORIGINS=https://your-pages-domain` on the server. All configuration
+is listed in [`.env.example`](.env.example).
+
+## Credits
+
+Also shown in the app (Credits, on the arrival screen and in Help).
+
+- **Characters:** blocky voxel characters with pixel-art faces, made in code for this project.
+- **Sky:** an AI-generated animated loop after Vincent van Gogh's *The Starry Night* (1889, public domain), supplied by
+  the project team (`client/public/sky/`). It is mapped onto the sky dome by `client/src/scene/paintedSky.js`,
+  which also draws a procedural painted sky as a fallback.
+- **Aircraft:** [Jet airplane](https://opengameart.org/content/jet-airplane) by weirdybeardyman (OpenGameArt),
+  CC0, converted to glTF (`client/public/models/aircraft/`).
+- **Music:** "Christmas music, but you're in an empty mall", a mix supplied by the project team
+  (`client/public/music/`, re-encoded at 96 kbps).
+- **Announcement chime:** a recorded airport PA chime supplied by the project team (`client/public/sounds/`).
+- **3D engine:** [three.js](https://threejs.org), MIT.
+- **Built with:** [Vite](https://vite.dev), [ws](https://github.com/websockets/ws) and
+  [node-postgres](https://node-postgres.com) (all MIT), on Node.js.
+- **Everything else** (lounge, aircraft, runway, boards, sound) is generated in code; see
+  [`docs/ASSETS.md`](docs/ASSETS.md) for replacing it.

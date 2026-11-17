@@ -1,0 +1,284 @@
+// Blocky (voxel) characters: a big cube head with a pixel-art face, a small boxy
+// body, mitten hands and chunky shoes. Everything is built and animated in code.
+import * as THREE from 'three';
+import { validateLook } from '../../shared/avatar.js';
+import {
+  N, pix, pixelTexture, shade, skinHex, hairHex, outfitColors, drawPixelFace, hairMasks, hairFaceCanvas,
+  paintOutfit, limbCanvas,
+} from './pixelArt.js';
+
+// Proportions (metres, before the overall SCALE).
+const D = {
+  head: [0.56, 0.52, 0.5], torso: [0.38, 0.4, 0.24], arm: [0.13, 0.36, 0.13], hand: 0.16,
+  leg: [0.15, 0.34, 0.17], shoe: [0.18, 0.1, 0.24],
+};
+const SCALE = 1.15;
+const BOX_ORDER = ['px', 'nx', 'py', 'ny', 'pz', 'nz']; // BoxGeometry material order
+
+export class BlockyBody {
+  constructor(lookIn) {
+    const look = this.look = validateLook(lookIn);
+    this.disposables = [];
+    this.group = new THREE.Group();
+    const inner = this.inner = new THREE.Group(); inner.scale.setScalar(SCALE); this.group.add(inner);
+    const skin = skinHex(look);
+    const seedBase = [...JSON.stringify(look)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+    // ---------- materials
+    const tex = (canvas) => { const t = pixelTexture(canvas); this.disposables.push(t); return t; };
+    const mat = (opts) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...opts }); this.disposables.push(m); return m; };
+    const solid = (hex, seed = 1, amount = 0.08) => { const P = pix(N, N, seed); P.fill(hex, amount); return mat({ map: tex(P.c) }); };
+    const box = (size, materials, parent, pos = [0, 0, 0]) => {
+      const g = new THREE.BoxGeometry(...size); this.disposables.push(g);
+      const m = new THREE.Mesh(g, materials); m.position.set(...pos); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+    };
+
+    // ---------- rig
+    const [lw, lh] = D.leg, [tw, th, td] = D.torso, [hw, hh, hd] = D.head, [aw, ah] = D.arm;
+    this.hips = new THREE.Group(); this.hips.position.y = lh; inner.add(this.hips);
+    this.chest = new THREE.Group(); this.hips.add(this.chest);
+    this.neck = new THREE.Group(); this.neck.position.y = th; this.chest.add(this.neck);
+    this.head = new THREE.Group(); this.neck.add(this.head);
+
+    // ---------- clothes
+    const o = paintOutfit(look, seedBase);
+    const sideMat = solid(o.side, seedBase + 2);
+    const torsoMats = [sideMat, sideMat, sideMat, sideMat, mat({ map: tex(o.front) }), mat({ map: tex(o.back) })];
+    box(D.torso, torsoMats, this.chest, [0, th / 2, 0]);
+    const sleeve = mat({ map: tex(limbCanvas({ top: o.sleeve, bottom: skin, rows: o.sleeveRows, cuff: o.cuff, stripe: o.stripe, seed: seedBase + 3 })) });
+    const sleeveTop = solid(o.sleeve, seedBase + 4);
+    const skinMat = solid(skin, seedBase + 5, 0.05);
+    this.arms = [];
+    for (const side of [-1, 1]) {
+      const sh = new THREE.Group(); sh.position.set(side * (tw / 2 + aw / 2), th - 0.05, 0); this.chest.add(sh);
+      box(D.arm, [sleeve, sleeve, sleeveTop, skinMat, sleeve, sleeve], sh, [0, -ah / 2 + 0.03, 0]);
+      const hand = box([D.hand, D.hand, D.hand], skinMat, sh, [0, -ah + 0.0, 0.0]);
+      this.arms.push({ sh, hand, side });
+    }
+    const trouser = mat({ map: tex(limbCanvas({ top: o.trousers, rows: 16, stripe: o.stripe, seed: seedBase + 6 })) });
+    const shoeMat = solid(o.shoes, seedBase + 7, 0.06);
+    const shoeSole = solid(shade(o.shoes, 0.6), seedBase + 8, 0.03);
+    this.legs = [];
+    for (const side of [-1, 1]) {
+      const hip = new THREE.Group(); hip.position.set(side * (lw / 2 + 0.01), 0, 0); this.hips.add(hip);
+      box(D.leg, trouser, hip, [0, -lh / 2, 0]);
+      box(D.shoe, [shoeMat, shoeMat, shoeMat, shoeSole, shoeMat, shoeMat], hip, [0, -lh + D.shoe[1] / 2 - 0.02, 0.03]);
+      this.legs.push({ hip, side });
+    }
+
+    // ---------- head
+    const faceCanvas = drawPixelFace(look, seedBase + 9);
+    const faceMat = mat({ map: tex(faceCanvas) });
+    const headSkin = solid(skin, seedBase + 10, 0.05);
+    box(D.head, [headSkin, headSkin, headSkin, headSkin, faceMat, headSkin], this.head, [0, hh / 2, 0]);
+    this.faceMarker = new THREE.Object3D(); this.faceMarker.position.set(0, hh * 0.5, hd / 2); this.head.add(this.faceMarker);
+
+    // ---------- hair: a slightly larger shell with transparent pixels + extra blocks
+    const masks = hairMasks(look.hair);
+    const hairHexC = hairHex(look);
+    const hairSolid = solid(hairHexC, seedBase + 11, 0.12);
+    if (masks) {
+      const big = look.hair === 'afro' ? 1.24 : 1.07;
+      const shellMat = (fn, seed) => mat({ map: tex(hairFaceCanvas(look, fn, seed)), transparent: false, alphaTest: 0.5 });
+      const top = masks.top ? shellMat((x) => masks.top(x), seedBase + 12) : shellMat(() => true, seedBase + 12);
+      const empty = mat({ visible: false });
+      const mats = [
+        shellMat((x, y) => masks.side(x, y), seedBase + 13),            // +x: column 0 is the front
+        shellMat((x, y) => masks.side(15 - x, y), seedBase + 14),       // -x: mirrored
+        top, empty,
+        shellMat(masks.front, seedBase + 15),
+        shellMat(masks.back, seedBase + 16),
+      ];
+      const shell = box([hw * big, hh * (big + 0.02), hd * big], mats, this.head, [0, hh / 2 + hh * 0.012, 0]);
+      shell.castShadow = true;
+      const B = (size, pos) => box(size.map((v) => v), hairSolid, this.head, pos);
+      const H = hh, W = hw;
+      switch (look.hair) {
+        case 'long': B([W * 1.06, H * 0.55, 0.1], [0, -H * 0.2, -hd / 2 - 0.02]); break;
+        case 'bob': for (const s of [-1, 1]) B([0.06, H * 0.2, hd * 0.9], [s * (W / 2 + 0.04), H * 0.06, 0]); break;
+        case 'curly': for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) B([0.16, 0.12, 0.16], [x * W * 0.42, H * 1.02, z * hd * 0.36]); break;
+        case 'bun': B([0.2, 0.18, 0.2], [0, H * 1.1, -hd * 0.2]); break;
+        case 'buns': for (const s of [-1, 1]) B([0.17, 0.17, 0.17], [s * W * 0.38, H * 1.06, -hd * 0.05]); break;
+        case 'ponytail': B([0.12, 0.34, 0.12], [0, H * 0.45, -hd / 2 - 0.08]); B([0.16, 0.08, 0.1], [0, H * 0.72, -hd / 2 - 0.05]); break;
+        case 'pigtails': for (const s of [-1, 1]) { B([0.12, 0.32, 0.12], [s * (W / 2 + 0.09), H * 0.35, -hd * 0.15]); B([0.08, 0.06, 0.08], [s * (W / 2 + 0.05), H * 0.62, -hd * 0.15]); } break;
+        case 'braids': for (const s of [-1, 1]) B([0.09, 0.5, 0.09], [s * (W / 2 + 0.03), H * 0.05, hd * 0.12]); break;
+        case 'spiky': for (const [x, z, h] of [[-0.18, 0.12, 0.12], [0, 0.16, 0.16], [0.18, 0.1, 0.12], [-0.1, -0.12, 0.14], [0.12, -0.12, 0.13]]) B([0.12, h, 0.12], [x, H * 1.05 + h / 2 - 0.02, z]); break;
+        case 'mohawk': B([0.1, 0.16, hd * 1.02], [0, H * 1.1, 0]); break;
+      }
+    }
+
+    // ---------- hats
+    const { main, dark } = outfitColors(look);
+    const hatC = look.outfitColor === 'original' ? '#c9a24a' : main;
+    const hatMat = (hex, seed) => solid(hex, seedBase + seed, 0.08);
+    const T = hh * 1.0;
+    switch (look.hat) {
+      case 'beanie': {
+        box([hw * 1.12, hh * 0.42, hd * 1.12], hatMat(hatC, 20), this.head, [0, T - hh * 0.06, 0]);
+        box([hw * 1.16, hh * 0.12, hd * 1.16], hatMat(shade(hatC, 0.8), 21), this.head, [0, T - hh * 0.26, 0]);
+        box([0.12, 0.12, 0.12], hatMat('#f2efe6', 22), this.head, [0, T + hh * 0.2, 0]);
+        break;
+      }
+      case 'cap': {
+        box([hw * 1.1, hh * 0.28, hd * 1.1], hatMat(hatC, 23), this.head, [0, T + hh * 0.02, 0]);
+        box([hw * 0.9, 0.04, hd * 0.45], hatMat(shade(hatC, 0.8), 24), this.head, [0, T - hh * 0.1, hd * 0.7]);
+        break;
+      }
+      case 'bucket': {
+        box([hw * 1.12, hh * 0.34, hd * 1.12], hatMat(hatC, 25), this.head, [0, T + hh * 0.02, 0]);
+        box([hw * 1.5, 0.04, hd * 1.5], hatMat(shade(hatC, 0.85), 26), this.head, [0, T - hh * 0.14, 0]);
+        break;
+      }
+      case 'tophat': {
+        box([hw * 1.25, 0.04, hd * 1.25], hatMat('#1d1e21', 27), this.head, [0, T + 0.02, 0]);
+        box([hw * 0.72, hh * 0.7, hd * 0.72], hatMat('#24262a', 28), this.head, [0, T + hh * 0.37, 0]);
+        box([hw * 0.74, hh * 0.1, hd * 0.74], hatMat('#a83b3b', 29), this.head, [0, T + hh * 0.1, 0]);
+        break;
+      }
+      case 'hood': case 'frog': {
+        const c = look.hat === 'frog' ? '#3fae4a' : hatC;
+        const m = hatMat(c, 30);
+        const t = 0.06;
+        box([hw + 2 * t + 0.02, t, hd + t + 0.02], m, this.head, [0, T + t / 2 + 0.01, -t / 2]);           // top
+        box([hw + 2 * t + 0.02, hh * 0.9, t], m, this.head, [0, hh * 0.55, -hd / 2 - t / 2 - 0.01]);    // back
+        for (const s of [-1, 1]) box([t, hh * 0.9, hd + t], m, this.head, [s * (hw / 2 + t / 2 + 0.01), hh * 0.55, -t / 2]);
+        box([hw + 2 * t + 0.02, t * 1.2, t * 1.3], hatMat(shade(c, 0.8), 31), this.head, [0, T - 0.01, hd / 2 + t * 0.2]); // brim edge
+        if (look.hat === 'frog') {
+          const eye = pix(N, N, 5); eye.fill('#3fae4a', 0.06); eye.rect(3, 4, 10, 9, '#fbfaf5'); eye.rect(6, 6, 5, 6, '#15171a'); eye.rect(6, 6, 2, 2, '#ffffff');
+          const eyeMat = mat({ map: tex(eye.c) });
+          for (const s of [-1, 1]) box([0.2, 0.18, 0.18], [m, m, m, m, eyeMat, m], this.head, [s * hw * 0.3, T + 0.13, hd * 0.12]);
+        } else {
+          for (const s of [-1, 1]) box([0.12, 0.13, 0.08], m, this.head, [s * hw * 0.32, T + 0.11, 0]);
+        }
+        break;
+      }
+      case 'headband': box([hw * 1.08, hh * 0.1, hd * 1.08], hatMat(hatC, 32), this.head, [0, hh * 0.78, 0]); break;
+      case 'flower': {
+        const petal = hatMat('#e88aa6', 33);
+        box([0.12, 0.12, 0.06], petal, this.head, [hw * 0.36, T - hh * 0.08, hd / 2 + 0.03]);
+        box([0.05, 0.05, 0.03], hatMat('#f2c94c', 34), this.head, [hw * 0.36, T - hh * 0.08, hd / 2 + 0.07]);
+        box([0.08, 0.05, 0.04], hatMat('#4f8f3f', 35), this.head, [hw * 0.36 - 0.08, T - hh * 0.14, hd / 2 + 0.03]);
+        break;
+      }
+    }
+
+    // ---------- extras
+    const ex = look.extras;
+    if (ex.includes('headphones')) {
+      const hm = hatMat('#26282c', 40), cup = hatMat(look.outfitColor === 'original' ? '#d65a4a' : main, 41);
+      box([hw * 1.16, 0.05, 0.08], hm, this.head, [0, T + 0.03 + (look.hat !== 'none' ? hh * 0.3 : 0), 0]);
+      for (const s of [-1, 1]) { box([0.05, hh * 0.5, 0.08], hm, this.head, [s * (hw * 0.58), hh * 0.8, 0]); box([0.07, 0.16, 0.16], cup, this.head, [s * (hw / 2 + 0.05), hh * 0.5, 0]); }
+    }
+    if (ex.includes('earrings')) for (const s of [-1, 1]) box([0.04, 0.06, 0.04], hatMat('#d8b26a', 42), this.head, [s * (hw / 2 + 0.02), hh * 0.32, 0.02]);
+    if (ex.includes('scarf')) {
+      const sc = hatMat(look.outfitColor === 'original' ? '#c9a24a' : shade(main, 1.3), 43);
+      box([tw + 0.06, 0.09, td + 0.06], sc, this.chest, [0, th - 0.02, 0]);
+      box([0.09, 0.2, 0.05], sc, this.chest, [-tw * 0.22, th - 0.14, td / 2 + 0.04]);
+    }
+    if (ex.includes('backpack')) {
+      const bp = hatMat(look.outfitColor === 'original' ? '#6b4a33' : dark, 44);
+      box([tw * 0.8, th * 0.85, 0.14], bp, this.chest, [0, th * 0.5, -td / 2 - 0.07]);
+      box([tw * 0.6, th * 0.3, 0.05], hatMat('#2b2d31', 45), this.chest, [0, th * 0.3, -td / 2 - 0.16]);
+      for (const s of [-1, 1]) box([0.04, th * 0.9, 0.02], bp, this.chest, [s * tw * 0.28, th * 0.5, td / 2 + 0.01]);
+    }
+
+    // ---------- cup anchor (right hand)
+    this.cupAnchor = new THREE.Object3D(); this.cupAnchor.position.set(0, 0.02, 0.1); this.arms[1].hand.add(this.cupAnchor);
+    this.topY = (lh + th + hh) * SCALE + (look.hat === 'tophat' ? hh * 0.75 : look.hat !== 'none' ? 0.15 : 0);
+
+    this.walkT = Math.random() * 6; this.emote = null; this.emoteT = 0; this.sit = 0;
+    this.jumpY = 0; this.jumpV = 0;
+    this.group.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
+  }
+
+  /** Height of the top of the head (plus hat) above the character's feet, right now.
+   *  Nametags and speech bubbles use this so they stay above the head when seated,
+   *  jumping or dancing. */
+  headTop() {
+    const v = new THREE.Vector3();
+    this.head.getWorldPosition(v);
+    this.group.worldToLocal(v);
+    return v.y + (this.topY - (D.leg[1] + D.torso[1]) * SCALE);
+  }
+
+  playEmote(e) {
+    if (e === 'jump') { if (!this.jumpY && this.sit < 0.1) this.jumpV = 4.2; return; }
+    this.emote = e; this.emoteT = 0;
+  }
+  get jumping() { return this.jumpY > 0 || this.jumpV > 0; }
+
+  update(dt, { speed = 0, sitting = false, seatHeight = 0.45 } = {}) {
+    this.sit += ((sitting ? 1 : 0) - this.sit) * Math.min(1, dt * 7);
+    const s = this.sit;
+    const walk = Math.min(1, speed / 2.2) * (1 - s);
+    this.walkT += dt * (2 + speed * 3.4);
+    const sw = Math.sin(this.walkT);
+    const breathe = Math.sin(performance.now() / 1000 * 1.4) * 0.008;
+
+    // Legs swing as single blocks; when seated they point forward (doll-like sit).
+    for (const L of this.legs) L.hip.rotation.x = (L.side > 0 ? sw : -sw) * 0.65 * walk + (-Math.PI / 2) * s;
+    const standY = D.leg[1];
+    const seatY = (seatHeight + 0.05) / SCALE;
+    this.hips.position.y = standY * (1 - s) + seatY * s + Math.abs(Math.cos(this.walkT)) * 0.03 * walk;
+    this.hips.position.z = -0.05 * s;
+    this.chest.rotation.x = 0.05 * walk;
+    this.chest.position.y = breathe;
+    this.head.rotation.set(Math.sin(this.walkT * 2) * 0.02 * walk, 0, 0);
+    for (const A of this.arms) {
+      A.sh.rotation.x = (A.side > 0 ? -sw : sw) * 0.55 * walk + (-0.55 * s);
+      A.sh.rotation.z = A.side * (0.06 + breathe);
+      A.sh.position.y = D.torso[1] - 0.05;
+      if (A.side > 0 && this.holdingCup) A.sh.rotation.x = -0.9 + (A.side > 0 ? -sw : sw) * 0.08 * walk;
+    }
+
+    // jump: simple ballistic hop of the whole body; arms up, legs tucked
+    if (this.jumpV > 0 || this.jumpY > 0) {
+      this.jumpV -= 12 * dt; this.jumpY = Math.max(0, this.jumpY + this.jumpV * dt);
+      if (this.jumpY === 0 && this.jumpV < 0) this.jumpV = 0;
+      const air = Math.min(1, this.jumpY * 4);
+      for (const A of this.arms) A.sh.rotation.z += A.side * 0.5 * air;
+      for (const L of this.legs) L.hip.rotation.x += (L.side > 0 ? -0.35 : 0.25) * air;
+    }
+    this.inner.position.y = this.jumpY;
+    if (this.emote) {
+      this.emoteT += dt;
+      const t = this.emoteT;
+      const len = this.emote === 'dance' ? 4.2 : 2.4;
+      const env = Math.min(1, t * 4) * Math.min(1, Math.max(0, (len - t) * 3));
+      const R = this.arms[1], Lf = this.arms[0];
+      switch (this.emote) {
+        case 'wave':
+          R.sh.rotation.z = THREE.MathUtils.lerp(R.sh.rotation.z, 2.7 + Math.sin(t * 11) * 0.35, env);
+          R.sh.rotation.x = THREE.MathUtils.lerp(R.sh.rotation.x, 0, env); break;
+        case 'nod': this.head.rotation.x = Math.sin(t * 7) * 0.25 * env; break;
+        case 'shrug':
+          for (const A of [R, Lf]) { A.sh.rotation.z += A.side * 0.55 * env; A.sh.rotation.x -= 0.5 * env; A.sh.position.y += 0.05 * env; }
+          this.head.rotation.z = 0.16 * env; break;
+        case 'dance': {
+          // a victory jig: head bops side to side, arms pump in turn, knees bounce to the beat
+          const beat = t * Math.PI * 2 * 2.2;
+          this.head.rotation.z = Math.sin(beat / 2) * 0.32 * env;
+          this.head.rotation.x = Math.abs(Math.sin(beat)) * -0.08 * env;
+          this.chest.rotation.z = Math.sin(beat / 2) * 0.08 * env;
+          for (const A of [R, Lf]) {
+            const up = Math.max(0, Math.sin(beat / 2 + (A.side > 0 ? 0 : Math.PI)));
+            A.sh.rotation.x = THREE.MathUtils.lerp(A.sh.rotation.x, -1.2 - up * 1.4, env);
+            A.sh.rotation.z = THREE.MathUtils.lerp(A.sh.rotation.z, A.side * (0.25 + up * 0.35), env);
+          }
+          this.inner.position.y += Math.abs(Math.sin(beat)) * 0.07 * env;
+          for (const L of this.legs) L.hip.rotation.x += Math.sin(beat + (L.side > 0 ? 0 : Math.PI)) * 0.18 * env;
+          break;
+        }
+        case 'sigh': {
+          const k = Math.sin(Math.min(1, t / 2.4) * Math.PI);
+          this.chest.position.y += k * 0.03;
+          this.chest.rotation.x += (t > 1.2 ? 0.12 : -0.05) * k;
+          this.head.rotation.x = (t > 1.2 ? 0.22 : 0) * env; break;
+        }
+      }
+      if (t > len + 0.2) this.emote = null;
+    }
+  }
+
+  dispose() { for (const d of this.disposables) d.dispose?.(); }
+}

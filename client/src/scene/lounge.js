@@ -1,0 +1,334 @@
+// The lounge interior: floor, walls, panoramic window, seating, kiosk,
+// coffee corner, signage. Everything is procedural so it loads instantly;
+// see docs/ASSETS.md for replacing pieces with GLB models.
+import * as THREE from 'three';
+import { SEATS, ROOM, POINTS } from '../../../shared/config.js';
+import { terrazzo, carpet, woodPanels, canvasTexture } from './textures.js';
+import { dotMatrixSign } from './dotMatrix.js';
+
+const W = ROOM.halfWidth;          // half width (x)
+const BACK = ROOM.backZ;           // back wall z
+const WIN = ROOM.windowZ;          // window wall z
+const H = ROOM.ceilingY;
+
+export function buildLounge() {
+  const group = new THREE.Group();
+  group.name = 'lounge';
+  const colliders = [];            // [minX, minZ, maxX, maxZ]
+  const add = (mesh, { cast = true, receive = true } = {}) => { mesh.castShadow = cast; mesh.receiveShadow = receive; group.add(mesh); return mesh; };
+  const box = (w, h, d, mat, x, y, z, opts) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return add(m, opts); };
+
+  // ---------------------------------------------------------- materials
+  const M = {
+    floor: new THREE.MeshStandardMaterial({ map: terrazzo(), roughness: 0.35, metalness: 0.0 }),
+    carpet: new THREE.MeshStandardMaterial({ map: carpet(), roughness: 1 }),
+    wall: new THREE.MeshStandardMaterial({ color: 0xe6e1d8, roughness: 0.9 }),
+    wood: new THREE.MeshStandardMaterial({ map: woodPanels(), roughness: 0.7 }),
+    ceiling: new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.95, emissive: 0xf1eee8, emissiveIntensity: 0.18 }), // lit from the light strips
+    frame: new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.5, metalness: 0.6 }),
+    steel: new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.35, metalness: 0.8 }),
+    cushion: new THREE.MeshStandardMaterial({ color: 0x2f5560, roughness: 0.8 }),
+    cushion2: new THREE.MeshStandardMaterial({ color: 0x8a5a3c, roughness: 0.85 }),
+    counter: new THREE.MeshStandardMaterial({ color: 0x3b3430, roughness: 0.6 }),
+    counterTop: new THREE.MeshStandardMaterial({ color: 0xd8d2c8, roughness: 0.3 }),
+    lightStrip: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3e0, emissiveIntensity: 1.2 }),
+    plantPot: new THREE.MeshStandardMaterial({ color: 0x5a4a3f, roughness: 0.8 }),
+    leaf: new THREE.MeshStandardMaterial({ color: 0x3f6b3a, roughness: 0.8, flatShading: true }),
+    black: new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.6 }),
+  };
+
+  // ---------------------------------------------------------- shell
+  const depth = WIN - BACK;
+  const midZ = (WIN + BACK) / 2;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, depth), M.floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, midZ);
+  add(floor, { cast: false });
+  for (const [x0, x1] of [[-15.6, -3.4], [5, 17.2]]) {
+    const c = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, 6.6), M.carpet);
+    c.rotation.x = -Math.PI / 2; c.position.set((x0 + x1) / 2, 0.01, 1.1);
+    add(c, { cast: false });
+  }
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, depth), M.ceiling);
+  ceiling.rotation.x = Math.PI / 2; ceiling.position.set(0, H, midZ);
+  add(ceiling, { receive: true });
+  // Roof slab + canopy over the window so high sun does not flood the room.
+  box(W * 2 + 2, 0.6, depth + 6, M.frame, 0, H + 0.4, midZ + 2.5, { receive: false }); // 10 cm above the ceiling plane: coplanar faces flicker
+
+  // Light strips across the ceiling.
+  for (let x = -16; x <= 16; x += 4) box(0.32, 0.04, depth - 3, M.lightStrip, x, H - 0.03, midZ - 0.5, { cast: false });
+
+  // Back wall with wood feature behind the message board.
+  box(W * 2, H, 0.3, M.wall, 0, H / 2, BACK - 0.15);
+  const woodWall = new THREE.Mesh(new THREE.PlaneGeometry(14, H), M.wood);
+  woodWall.position.set(0, H / 2, BACK + 0.01); add(woodWall, { cast: false });
+  // Skirting.
+  box(W * 2, 0.12, 0.04, M.frame, 0, 0.06, BACK + 0.02, { cast: false });
+
+  // Side walls. Left one has an opening to the corridor visitors arrive from.
+  box(0.3, H, 13.5, M.wall, -W - 0.15, H / 2, WIN - 6.75);
+  box(0.3, H, 4, M.wall, -W - 0.15, H / 2, BACK + 2);
+  box(0.3, H - 3.2, 4.5, M.wall, -W - 0.15, 3.2 + (H - 3.2) / 2, -5.75);
+  // corridor beyond the opening
+  const corrMat = new THREE.MeshStandardMaterial({ color: 0xcfc9bf, roughness: 0.9 });
+  box(10, 0.1, 4.5, M.floor, -W - 5, -0.05, -5.75, { cast: false });
+  box(10, 0.3, 4.5, corrMat, -W - 5, 3.35, -5.75, { cast: false });
+  box(10, 3.2, 0.3, corrMat, -W - 5, 1.6, -8.15);
+  box(10, 3.2, 0.3, corrMat, -W - 5, 1.6, -3.35);
+  box(0.3, 3.2, 4.5, M.black, -W - 10, 1.6, -5.75, { cast: false });
+  for (let i = 0; i < 3; i++) box(1.6, 0.04, 0.2, M.lightStrip, -W - 1.5 - i * 3, 3.18, -5.75, { cast: false });
+  box(0.3, H, depth, M.wall, W + 0.15, H / 2, midZ);
+
+  // ---------------------------------------------------------- window wall
+  const sillH = 0.35;
+  box(W * 2, sillH, 0.35, M.frame, 0, sillH / 2, WIN);
+  box(W * 2, 0.25, 0.3, M.frame, 0, H - 0.14, WIN);
+  box(W * 2, 0.12, 0.2, M.frame, 0, 3.7, WIN); // transom
+  for (let x = -W; x <= W + 0.01; x += 4) box(0.14, H, 0.24, M.frame, x, H / 2, WIN);
+  // Glass: a faint tint layer plus a reflection layer that strengthens at night.
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x9fb7c0, transparent: true, opacity: 0.08, roughness: 0.05, metalness: 0, depthWrite: false });
+  const reflectMat = new THREE.MeshStandardMaterial({ color: 0x000000, metalness: 1, roughness: 0.04, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMapIntensity: 0.1 });
+  const glassGeo = new THREE.PlaneGeometry(W * 2, H - sillH);
+  const glass = new THREE.Mesh(glassGeo, glassMat);
+  glass.position.set(0, sillH + (H - sillH) / 2, WIN + 0.02); glass.rotation.y = Math.PI; glass.renderOrder = 2;
+  group.add(glass);
+  const reflect = new THREE.Mesh(glassGeo, reflectMat);
+  reflect.position.set(0, sillH + (H - sillH) / 2, WIN - 0.04); reflect.rotation.y = Math.PI; reflect.renderOrder = 3;
+  group.add(reflect);
+  // Exterior facade below the lounge floor (visible when looking down).
+  box(W * 2 + 2, 5.4, 0.4, new THREE.MeshStandardMaterial({ color: 0x6e7378, roughness: 0.8 }), 0, -2.7, WIN + 0.2);
+
+  // ---------------------------------------------------------- columns
+  const colGeo = new THREE.CylinderGeometry(0.35, 0.35, H, 20);
+  for (const [x, z] of [[-10, 8.4], [10, 8.4], [-10, -6], [10, -6]]) {
+    const c = new THREE.Mesh(colGeo, M.wall); c.position.set(x, H / 2, z); add(c);
+    colliders.push([x - 0.45, z - 0.45, x + 0.45, z + 0.45]);
+  }
+
+  // ---------------------------------------------------------- seating
+  const seatObjs = buildSeating(SEATS, M);
+  for (const o of seatObjs.meshes) add(o);
+  colliders.push(...seatObjs.colliders);
+
+  // ---------------------------------------------------------- kiosk
+  const kiosk = new THREE.Group();
+  kiosk.position.set(POINTS.kiosk.x, 0, POINTS.kiosk.z);
+  const ped = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.05, 0.45), M.frame); ped.position.y = 0.525; ped.castShadow = true; kiosk.add(ped);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.62, 0.12), M.frame);
+  head.position.set(0, 1.32, 0.12); head.rotation.x = -0.45; head.castShadow = true; kiosk.add(head);
+  const screenTex = canvasTexture(512, 340, (g, w, h) => {
+    const grd = g.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, '#16222a'); grd.addColorStop(1, '#0b1216');
+    g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f4c430'; g.font = 'bold 44px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center';
+    g.fillText('LEAVE A MESSAGE', w / 2, 120);
+    g.fillStyle = '#c9d3d8'; g.font = '28px "Helvetica Neue", Arial, sans-serif';
+    g.fillText('for whoever waits here next', w / 2, 175);
+    g.strokeStyle = '#f4c430'; g.lineWidth = 3; g.strokeRect(150, 230, 212, 60);
+    g.fillStyle = '#f4c430'; g.font = 'bold 30px monospace'; g.fillText('PRESS  E', w / 2, 271);
+  });
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.53), new THREE.MeshStandardMaterial({ map: screenTex, emissive: 0xffffff, emissiveMap: screenTex, emissiveIntensity: 0.9 }));
+  screen.position.set(0, 1.32 + 0.025, 0.12 + 0.065); screen.rotation.x = -0.45; kiosk.add(screen);
+  group.add(kiosk);
+  colliders.push([POINTS.kiosk.x - 0.5, POINTS.kiosk.z - 0.4, POINTS.kiosk.x + 0.5, POINTS.kiosk.z + 0.45]);
+
+  // ---------------------------------------------------------- board frames
+  // Board mounts: position of the display surface, size, and facing (ry).
+  // Back wall: the live message board, plus "latest" and "most helpful" lists.
+  // Right wall: who is in the lounge now, and the visiting history.
+  const boards = {
+    message: { x: 0, y: 4.35, z: BACK + 0.15, w: 11.2, h: 4.0, ry: 0 },
+    latest: { x: -12.6, y: 4.75, z: BACK + 0.15, w: 6.6, h: 2.4, ry: 0 },
+    helpful: { x: -12.6, y: 1.95, z: BACK + 0.15, w: 6.6, h: 2.2, ry: 0 },
+    here: { x: W - 0.15, y: 4.55, z: -3.4, w: 6.0, h: 2.5, ry: -Math.PI / 2 },
+    history: { x: W - 0.15, y: 4.55, z: 3.2, w: 6.0, h: 2.1, ry: -Math.PI / 2 },
+  };
+  for (const b of Object.values(boards)) {
+    // frame sits 11 cm behind the display surface, along the board's facing
+    const nx = Math.sin(b.ry), nz = Math.cos(b.ry);
+    const f = box(b.w + 0.3, b.h + 0.3, 0.16, M.frame, b.x - nx * 0.11, b.y, b.z - nz * 0.11, { cast: false });
+    f.rotation.y = b.ry;
+  }
+  const titleSign = (text, b, dy) => {
+    const m = dotMatrixSign(text, 0.5, { color: '#efe7d6' });
+    m.position.set(b.x, b.y + b.h / 2 + dy, BACK + 0.17); group.add(m);
+  };
+  titleSign('MESSAGES LEFT HERE', boards.message, 0.5);
+
+  // ---------------------------------------------------------- coffee corner
+  const cc = new THREE.Group();
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(6.6, 1.05, 1.1), M.counter);
+  counter.position.set(15.4, 0.525, -9.6); counter.castShadow = counter.receiveShadow = true; cc.add(counter);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.06, 1.25), M.counterTop);
+  top.position.set(15.4, 1.08, -9.55); top.receiveShadow = true; cc.add(top);
+  // back counter + machine
+  const back = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.95, 0.6), M.counter); back.position.set(15.4, 0.475, -11.5); cc.add(back);
+  const machine = new THREE.Group();
+  const mBody = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.5), M.steel); mBody.position.y = 0.3; machine.add(mBody);
+  const mTop = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.5), M.black); mTop.position.y = 0.64; machine.add(mTop);
+  for (const dx of [-0.2, 0.2]) { const g1 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.12, 10), M.black); g1.position.set(dx, 0.18, 0.28); machine.add(g1); }
+  machine.position.set(15, 1.11, -9.55); cc.add(machine);
+  machine.traverse((o) => { o.userData.interact = 'coffee'; });
+  // cups
+  const cupMat = new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.7 });
+  for (let i = 0; i < 6; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.11, 10), cupMat); c.position.set(16.2 + (i % 3) * 0.13, 1.17 + Math.floor(i / 3) * 0.09, -9.35); cc.add(c); }
+  // menu board
+  const menuTex = canvasTexture(1024, 420, (g, w, h) => {
+    g.fillStyle = '#20231f'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ece6d6'; g.font = '600 64px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center';
+    g.fillText('COFFEE CORNER', w / 2, 100);
+    g.font = '40px "Helvetica Neue", Arial, sans-serif'; g.fillStyle = '#cfc8b6';
+    g.fillText('coffee  ·  tea  ·  water', w / 2, 200);
+    g.font = 'italic 34px Georgia, serif'; g.fillStyle = '#a9a28f';
+    g.fillText('take your time', w / 2, 300);
+  });
+  const menu = new THREE.Mesh(new THREE.PlaneGeometry(4, 1.64), new THREE.MeshStandardMaterial({ map: menuTex, roughness: 0.9 }));
+  menu.position.set(15.4, 3.1, BACK + 0.02); cc.add(menu);
+  // pendant lamps
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0x1c1c1c, emissive: 0xffc27a, emissiveIntensity: 0.0, side: THREE.DoubleSide });
+  for (const x of [13.4, 15.4, 17.4]) {
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 3.2), M.black); cord.position.set(x, H - 1.6, -9.4); cc.add(cord);
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.3, 20, 1, true), lampMat); shade.position.set(x, H - 3.3, -9.4); cc.add(shade);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), M.lightStrip); bulb.position.set(x, H - 3.42, -9.4); cc.add(bulb);
+  }
+  const coffeeLight = new THREE.PointLight(0xffb870, 2, 9, 1.2); coffeeLight.position.set(15.4, 3.4, -8.8); cc.add(coffeeLight);
+  // bin
+  const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.75, 16), M.steel); bin.position.set(11.6, 0.375, -10.9); bin.castShadow = true; cc.add(bin);
+  group.add(cc);
+  colliders.push([12, -12, 18.8, -8.95], [11.3, -11.2, 11.9, -10.6]);
+
+  // ---------------------------------------------------------- gate desk & signs
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 0.8), M.counter);
+  desk.position.set(14.5, 0.55, 6.6); desk.castShadow = desk.receiveShadow = true; group.add(desk);
+  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.05, 0.9), M.counterTop); deskTop.position.set(14.5, 1.12, 6.6); group.add(deskTop);
+  colliders.push([13.2, 6.1, 15.8, 7.1]);
+  // Dot-matrix signs in a slim black housing, readable from both sides, hung from rods.
+  const hangSign = (text, x, y, z, ry, h, color) => {
+    const front = dotMatrixSign(text, h, { color });
+    const w = front.userData.width;
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; group.add(g);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, h + 0.08, 0.09), M.black); housing.castShadow = true; g.add(housing);
+    front.position.z = 0.046; g.add(front);
+    const back = dotMatrixSign(text, h, { color }); back.position.z = -0.046; back.rotation.y = Math.PI; g.add(back);
+    for (const dx of [-w * 0.35, w * 0.35]) { const rod = new THREE.Mesh(new THREE.BoxGeometry(0.02, H - y - h / 2, 0.02), M.black); rod.position.set(dx, (H - y) / 2 + h / 4, 0); g.add(rod); }
+    return g;
+  };
+  hangSign('GATE 0', 14.5, 4.6, 6.6, 0, 0.62, '#f4c430');
+  hangSign('← GATES 1-12', -17, 4.4, -5.75, Math.PI / 2, 0.5, '#f4c430');
+  hangSign('COFFEE →', 9.5, 4.2, -4.5, 0, 0.5, '#f4c430');
+  hangSign('MESSAGES', -4.5, 5.3, -4, 0, 0.5, '#f4c430');
+
+  // ---------------------------------------------------------- wall clock
+  const clock = new THREE.Group();
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.8, 48), new THREE.MeshStandardMaterial({ map: clockFace(), roughness: 0.6 }));
+  clock.add(face);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.05, 8, 48), M.frame); clock.add(rim);
+  const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.45, 0.02), M.black); hourHand.geometry.translate(0, 0.2, 0.02);
+  const minHand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.66, 0.02), M.black); minHand.geometry.translate(0, 0.3, 0.03);
+  clock.add(hourHand, minHand);
+  clock.position.set(9.2, 4.6, BACK + 0.05);
+  group.add(clock);
+
+  // ---------------------------------------------------------- plants
+  const plant = (x, z, s = 1) => {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * s, 0.28 * s, 0.6 * s, 16), M.plantPot); pot.position.set(x, 0.3 * s, z); add(pot);
+    for (let i = 0; i < 7; i++) {
+      const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35 * s, 0), M.leaf);
+      const a = (i / 7) * Math.PI * 2;
+      leaf.position.set(x + Math.cos(a) * 0.22 * s, (0.9 + (i % 3) * 0.35) * s, z + Math.sin(a) * 0.22 * s);
+      leaf.scale.set(0.8, 1.4, 0.8); add(leaf);
+    }
+    colliders.push([x - 0.4 * s, z - 0.4 * s, x + 0.4 * s, z + 0.4 * s]);
+  };
+  plant(-19, 9.2, 1.3); plant(19, 9.2, 1.3); plant(-6.3, -11.3); plant(6.3, -11.3); plant(-19.1, -11.2, 1.1); plant(10.6, 8.4 - 1.0, 0.8);
+
+  // ---------------------------------------------------------- interior lights
+  const lights = [];
+  for (const [x, z] of [[-11, 2], [11, 2], [-6, -7], [6, -7], [0, 6]]) {
+    const l = new THREE.PointLight(0xfff0dc, 2, 24, 1); l.position.set(x, H - 0.6, z); group.add(l); lights.push(l);
+  }
+
+  return {
+    group, colliders, boards, glass: { glassMat, reflectMat, reflect },
+    lights: { points: lights, coffee: coffeeLight, strips: M.lightStrip, lamps: lampMat },
+    clock: { hourHand, minHand }, kioskScreen: screen,
+  };
+}
+
+function buildSeating(seats, M) {
+  const meshes = [];
+  const colliders = [];
+  const benches = seats.filter((s) => !s.stool && Math.abs(s.yaw % Math.PI) < 0.01);
+  const armchairs = seats.filter((s) => !s.stool && Math.abs(s.yaw % Math.PI) >= 0.01);
+  const stools = seats.filter((s) => s.stool);
+
+  const cushionGeo = new THREE.BoxGeometry(0.56, 0.09, 0.5);
+  const backGeo = new THREE.BoxGeometry(0.56, 0.5, 0.07);
+  const cushions = new THREE.InstancedMesh(cushionGeo, M.cushion, benches.length);
+  const backs = new THREE.InstancedMesh(backGeo, M.cushion, benches.length);
+  const m4 = new THREE.Matrix4(); const q = new THREE.Quaternion(); const e = new THREE.Euler();
+  benches.forEach((s, i) => {
+    q.setFromEuler(e.set(0, s.yaw, 0));
+    const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+    m4.compose(new THREE.Vector3(s.x, 0.45, s.z), q, new THREE.Vector3(1, 1, 1)); cushions.setMatrixAt(i, m4);
+    q.setFromEuler(e.set(-0.12, s.yaw, 0, 'YXZ'));
+    m4.compose(new THREE.Vector3(s.x - fx * 0.27, 0.74, s.z - fz * 0.27), q, new THREE.Vector3(1, 1, 1)); backs.setMatrixAt(i, m4);
+  });
+  for (const m of [cushions, backs]) { m.castShadow = m.receiveShadow = true; meshes.push(m); }
+
+  // Row frames: a beam and legs per row (grouped by z).
+  // Group seats into rows: same z, and contiguous in x (two rows can share a z across the aisle).
+  const rows = new Map();
+  const sorted = [...benches].sort((a, b) => a.z - b.z || a.x - b.x);
+  let key = 0, prev = null;
+  for (const s of sorted) {
+    if (!prev || Math.abs(prev.z - s.z) > 0.01 || s.x - prev.x > 1.5) key++;
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key).push(s); prev = s;
+  }
+  for (const list of rows.values()) {
+    const xs = list.map((s) => s.x);
+    const x0 = Math.min(...xs) - 0.35, x1 = Math.max(...xs) + 0.35;
+    const z = list[0].z;
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.06, 0.12), M.frame); beam.position.set((x0 + x1) / 2, 0.36, z); beam.castShadow = true; meshes.push(beam);
+    for (const lx of [x0 + 0.2, (x0 + x1) / 2, x1 - 0.2]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.42), M.frame); leg.position.set(lx, 0.18, z); leg.castShadow = true; meshes.push(leg); }
+    // armrests between seats
+    for (let i = 0; i <= list.length; i++) {
+      const ax = i === 0 ? list[0].x - 0.31 : i === list.length ? list[list.length - 1].x + 0.31 : (list[i - 1].x + list[i].x) / 2;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.42), M.steel); arm.position.set(ax, 0.66, z); meshes.push(arm);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), M.steel); post.position.set(ax, 0.56, z + 0.12 * (list[0].yaw ? -1 : 1)); meshes.push(post);
+    }
+    colliders.push([x0, z - 0.4, x1, z + 0.4]);
+  }
+
+  for (const s of armchairs) {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.85), M.cushion2); base.position.y = 0.21; g.add(base);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.1, 0.7), M.cushion2); seat.position.set(0, 0.47, 0.05); g.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.55, 0.18), M.cushion2); back.position.set(0, 0.7, -0.36); g.add(back);
+    for (const dx of [-0.42, 0.42]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.25, 0.8), M.cushion2); arm.position.set(dx, 0.55, 0); g.add(arm); }
+    g.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+    g.position.set(s.x, 0, s.z); g.rotation.y = s.yaw; meshes.push(g);
+    colliders.push([s.x - 0.5, s.z - 0.5, s.x + 0.5, s.z + 0.5]);
+  }
+  for (const s of stools) {
+    const g = new THREE.Group();
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 18), M.cushion2); top.position.y = 0.75; g.add(top);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 8), M.steel); pole.position.y = 0.36; g.add(pole);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.03, 18), M.steel); foot.position.y = 0.015; g.add(foot);
+    g.traverse((o) => { o.castShadow = true; });
+    g.position.set(s.x, 0, s.z); meshes.push(g);
+  }
+  return { meshes, colliders };
+}
+
+function clockFace() {
+  return canvasTexture(256, 256, (g, w) => {
+    g.fillStyle = '#f5f2ea'; g.fillRect(0, 0, w, w);
+    g.translate(w / 2, w / 2);
+    g.fillStyle = '#111';
+    for (let i = 0; i < 60; i++) {
+      g.save(); g.rotate((i / 60) * Math.PI * 2);
+      if (i % 5 === 0) g.fillRect(-3, -118, 6, 22); else g.fillRect(-1, -118, 2, 8);
+      g.restore();
+    }
+  });
+}

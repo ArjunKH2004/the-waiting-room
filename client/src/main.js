@@ -1,0 +1,104 @@
+// Entry: load shared config, show the arrival screen, draw a face, enter.
+import * as THREE from 'three';
+import { api } from './api.js';
+import { Net } from './net.js';
+import { AudioEngine } from './audio.js';
+import { App } from './app.js';
+import { createHud } from './ui/hud.js';
+import { openAvatarEditor, savedLook } from './ui/avatarEditor.js';
+import { setupKiosk, setupArchive, setupPeople, setupSound, setupLeanBean, openDialog } from './ui/panels.js';
+import { MUSIC, formatStamp } from '../../shared/music.js';
+import { DEFAULT_CLOCK } from '../../shared/timeline.js';
+
+const $ = (id) => document.getElementById(id);
+const PROFILE_KEY = 'wr.profile';
+const loadProfile = () => { try { return JSON.parse(localStorage.getItem(PROFILE_KEY)) || null; } catch { return null; } };
+const saveProfile = (p) => { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch {} };
+
+async function boot() {
+  const status = $('intro-status');
+  let config;
+  for (let attempt = 0; ; attempt++) {
+    try { config = await api.config(); break; }
+    catch { status.textContent = 'The lounge is not answering yet. Trying again…'; await new Promise((r) => setTimeout(r, Math.min(10000, 1500 * (attempt + 1)))); }
+  }
+  status.textContent = '';
+  const clock = { ...DEFAULT_CLOCK, ...config.clock };
+  const net = new Net();
+  net.syncFrom(config.serverTime, 300);
+  const audio = new AudioEngine();
+  audio.voiceAvailable = !!config.voice;
+
+  const hud = createHud({ onChat: (t) => app.say(t) });
+  const app = new App({ canvas: $('scene'), net, audio, clock, hud, timeZone: config.timeZone });
+  app.bindNet();
+  window.__waitingRoom = app; // handy for debugging in the console
+
+  api.boardMessages().then((d) => { app.board.setMessages(d.messages); app.lists.set(d); }).catch(() => app.board.setMessages([]));
+
+  let profile = loadProfile();
+  const kiosk = setupKiosk({ getName: () => profile?.name || '' });
+  const archive = setupArchive();
+  const people = setupPeople({ getPeople: () => app.people(), isMuted: (id) => app.muted.has(id), toggleMute: (id) => (app.muted.has(id) ? app.muted.delete(id) : app.muted.add(id)) });
+  const sound = setupSound(audio, { quality: app.quality, setQuality: (on) => app.setQuality(on) });
+  const leanbean = setupLeanBean({ MUSIC, formatStamp, getMusicTrack: () => app.musicTrack(), getCup: () => !!app.self?.cup, onCoffee: () => app.coffee(), onTrack: (i) => app.requestTrack(i), isPaused: () => app.musicPaused(), onTogglePause: () => app.toggleMusicPause() });
+  Object.assign(hud.handlers, {
+    leanbean: () => leanbean.open(),
+    kiosk: () => kiosk.open(), archive: (opts) => archive.open(opts), helpfulLive: (serial, count) => archive.helpfulLive(serial, count), people: () => people.open(), help: () => openDialog($('help')),
+    peopleChanged: () => people.refresh(), archiveLive: (m) => archive.live(m),
+  });
+  for (const b of document.querySelectorAll('[data-emote]')) b.onclick = () => { app.emote(b.dataset.emote); b.blur(); };
+  $('btn-archive').onclick = () => archive.open();
+  $('btn-people').onclick = () => people.open();
+  $('btn-sound').onclick = () => sound.open();
+  $('btn-help').onclick = () => openDialog($('help'));
+
+  async function customise({ allowCancel = false } = {}) {
+    $('intro').hidden = true;
+    const result = await openAvatarEditor({ initialName: profile?.name || '', initialLook: profile?.look, allowCancel });
+    if (!result) return false;
+    profile = { name: result.name, look: result.look };
+    saveProfile(profile);
+    return true;
+  }
+
+  async function enter() {
+    audio.start();
+    app.enter({ name: profile?.name || '', look: profile.look });
+    if (net.status === 'connected') net.send({ t: 'profile', name: profile.name || '', look: profile.look });
+    else net.connect({ name: profile.name || '', look: profile.look });
+    $('intro').hidden = true; $('farewell').hidden = true;
+    $('scene').focus();
+    if (!sessionStorage.getItem('wr.hinted')) {
+      hud.notice('Click to look around with the mouse. Walk with W A S D. Press E near a seat to sit, C to say something.');
+      try { sessionStorage.setItem('wr.hinted', '1'); } catch {}
+    }
+  }
+
+  $('intro-enter').disabled = false;
+  if (profile && !profile.look) profile.look = savedLook();
+  // "Come in as before" needs a saved name too (older versions allowed none).
+  if (profile?.look && profile?.name) { $('intro-return').hidden = false; $('intro-enter').textContent = 'Change how you look'; }
+  $('intro-enter').onclick = async () => { if (await customise()) enter(); else $('intro').hidden = false; };
+  $('intro-return').onclick = () => enter();
+  $('btn-face').onclick = async () => {
+    hud.hide(); document.exitPointerLock?.();
+    if (await customise({ allowCancel: true })) {
+      app.self?.avatar.setLook(profile.look);
+      app.selfName = profile.name;
+      app.self?.avatar.setName(profile.name);
+      net.send({ t: 'profile', name: profile.name, look: profile.look });
+    }
+    hud.show();
+  };
+  for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => { document.exitPointerLock?.(); openDialog($(b.dataset.open)); };
+  $('cr-close').onclick = () => $('credits').close();
+  $('btn-leave').onclick = () => {
+    app.leave(); hud.hide();
+    $('farewell').hidden = false;
+  };
+  $('farewell-back').onclick = () => { $('farewell').hidden = true; enter(); };
+  window.addEventListener('pagehide', () => net.leave());
+}
+
+boot();

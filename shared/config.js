@@ -1,0 +1,65 @@
+// Values shared by the server and the client. Keep this file dependency-free.
+
+export const LIMITS = {
+  messageMax: 180,          // characters in a board message
+  nameMax: 24,              // characters in a display name
+  chatMax: 160,             // characters in a chat line
+  roomCapacity: 24,         // visitors per lounge instance (see docs/DECISIONS.md)
+  facePx: 256,              // face texture is FACE_PX x FACE_PX PNG
+  faceMaxBytes: 220_000,    // max decoded PNG size
+};
+
+// Movement area of the lounge interior (metres). The window wall is at +z.
+export const ROOM = {
+  minX: -19.4, maxX: 19.4,
+  minZ: -11.2, maxZ: 9.3,
+  floorY: 0,
+  ceilingY: 7,
+  windowZ: 10,
+  backZ: -12,
+  halfWidth: 20,
+  spawn: { x: -16.5, z: -2 },
+};
+
+// Exterior layout (metres). The lounge is one storey above the apron.
+export const APRON = {
+  groundY: -5.2,
+  runwayZ: 230,
+  runwayWidth: 45,
+  runwayLength: 3600,
+  taxiwayZ: 140,
+  gates: [ { name: 'A', x: -28 }, { name: 'B', x: 30 } ],
+  gateNoseZ: 25,
+};
+
+// Seats. Each seat: position of the seat surface centre and facing yaw (rotation.y).
+// yaw 0 faces +z (towards the windows), Math.PI faces the back wall.
+function buildSeats() {
+  const seats = [];
+  const rowDefs = [
+    // [z, yaw, xStart, count]
+    [3.2, 0, -15, 7], [3.2, 0, 5.4, 7],
+    [-0.4, 0, -15, 7], [-0.4, 0, 5.4, 7],
+    [-1.25, Math.PI, -15, 7], [-1.25, Math.PI, 5.4, 7],
+  ];
+  for (const [z, yaw, x0, count] of rowDefs) {
+    for (let i = 0; i < count; i++) {
+      seats.push({ id: seats.length, x: +(x0 + i * 0.9 + (i >= 4 ? 0.35 : 0)).toFixed(2), z, yaw });
+    }
+  }
+  // A pair of armchairs by the window, facing the runway.
+  seats.push({ id: seats.length, x: -3.2, z: 7.6, yaw: 0.25 });
+  seats.push({ id: seats.length, x: 3.2, z: 7.6, yaw: -0.25 });
+  // Coffee corner stools (facing the counter).
+  for (let i = 0; i < 3; i++) seats.push({ id: seats.length, x: 13.6 + i * 1.3, z: -7.9, yaw: Math.PI, stool: true });
+  return seats;
+}
+export const SEATS = buildSeats();
+
+export const POINTS = {
+  kiosk: { x: 0, z: -7.4 },
+  board: { x: 0, z: -11.6 },
+  coffee: { x: 15, z: -10.3 },
+};
+
+export const EMOTES = ['wave', 'nod', 'shrug', 'sigh', 'dance', 'jump'];

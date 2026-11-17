@@ -1,0 +1,4 @@
+jet_gear_down.glb and jet_gear_up.glb are converted (Blender -> glTF, plain
+texture) from "Jet airplane" by weirdybeardyman on OpenGameArt:
+https://opengameart.org/content/jet-airplane
+License: CC0 1.0 Universal (public domain).

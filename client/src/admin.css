@@ -1,0 +1,12 @@
+body.admin { overflow: auto; height: auto; }
+.admin main { max-width: 880px; margin: 0 auto; padding: 32px 16px 80px; }
+.admin h1 { font-size: 32px; }
+.tabs { margin: 1.4em 0 0.6em; }
+.mod-list { list-style: none; padding: 0; }
+.mod-list li { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+.mod-list .meta { font-family: var(--mono); font-size: 13px; color: var(--ink-dim); display: flex; gap: 1em; flex-wrap: wrap; }
+.mod-list .body { font-size: 17px; margin: 0.4em 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.mod-list .reports { font-size: 13px; color: var(--error); }
+.mod-list img { width: 128px; height: 128px; background: #efe9de; border-radius: 8px; }
+.badge { font-family: var(--mono); font-size: 12px; padding: 0 8px; border-radius: 99px; border: 1px solid var(--line); }
+.badge.visible { color: #7fd88f; } .badge.pending { color: var(--accent); } .badge.hidden { color: var(--error); }

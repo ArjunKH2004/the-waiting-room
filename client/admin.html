@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Moderation · The Waiting Room</title>
+  <link rel="stylesheet" href="/src/style.css" />
+  <link rel="stylesheet" href="/src/admin.css" />
+</head>
+<body class="admin">
+  <main>
+    <h1>Moderation</h1>
+    <p class="muted">Changing a message's status never removes it or changes its number. Hidden messages stay in the archive as "withheld".</p>
+    <form id="login" class="row">
+      <label class="field inline">Admin token <input id="token" type="password" autocomplete="current-password" /></label>
+      <button class="primary">Open</button>
+      <span id="login-error" class="error"></span>
+    </form>
+    <section id="console" hidden>
+      <div class="row tabs" role="tablist">
+        <button data-filter="pending" aria-pressed="true">Waiting for review</button>
+        <button data-filter="reported" aria-pressed="false">Reported</button>
+        <button data-filter="hidden" aria-pressed="false">Hidden</button>
+        <button data-filter="all" aria-pressed="false">Everything</button>
+      </div>
+      <p id="status" class="muted" aria-live="polite"></p>
+      <ol id="list" class="mod-list"></ol>
+    </section>
+  </main>
+  <script type="module" src="/src/admin.js"></script>
+</body>
+</html>
