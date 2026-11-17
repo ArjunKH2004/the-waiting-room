@@ -152,28 +152,6 @@ export class AudioEngine {
       console.error('[Audio] Music failed to load:', el.currentSrc, el.error);
     });
 
-    // Some hosts (e.g. a static site or CDN without byte ranges) serve the file
-    // whole, and then the browser cannot jump to a song's timestamp while it is
-    // still streaming. Download the mix once in the background and switch to the
-    // local copy, so song requests can always seek. Streaming plays meanwhile.
-    this.musicLocal = false;
-    fetch(assetUrl(MUSIC.url))
-      .then((r) => (r.ok ? r.blob() : null))
-      .then((blob) => {
-        if (!blob || !blob.size) return;
-        const wasPlaying = !el.paused;
-        const t = el.currentTime;
-        el.src = URL.createObjectURL(blob);
-        el.addEventListener('loadedmetadata', () => {
-          this.musicLocal = true;
-          this.lastSeekAt = 0;
-          el.currentTime = t;
-          if (wasPlaying) el.play().catch(() => {});
-          this.musicResync?.();
-        }, { once: true });
-      })
-      .catch((err) => console.warn('[Audio] Could not cache the music locally:', err));
-
     this.musicGain = ctx.createGain();
     this.musicGain.gain.value = 0;
 
@@ -231,17 +209,12 @@ export class AudioEngine {
       });
     }
 
-    const drift = Math.abs(el.currentTime - want);
-    if (el.readyState >= 1 && drift > 1.5 && drift < MUSIC.duration - 1.5) {
-      // Only seek where the browser can: anywhere once the mix is cached locally,
-      // otherwise within what it reports as seekable. Never retry more than every
-      // few seconds, so a failed seek can't keep restarting the song.
-      const now = performance.now();
-      const canSeek = this.musicLocal || [...Array(el.seekable.length).keys()].some((i) => want >= el.seekable.start(i) && want <= el.seekable.end(i));
-      if (canSeek && now - (this.lastSeekAt || 0) > 4000) {
-        this.lastSeekAt = now;
-        el.currentTime = want;
-      }
+    if (
+      el.readyState >= 1 &&
+      Math.abs(el.currentTime - want) > 1.5 &&
+      Math.abs(el.currentTime - want) < MUSIC.duration - 1.5
+    ) {
+      el.currentTime = want;
     }
   }
 
@@ -709,131 +682,6 @@ export class AudioEngine {
       () => out.disconnect(),
       Math.max(0, (t - ctx.currentTime + 0.5) * 1000)
     );
-  }
-
-  /** Someone walked into the lounge: a soft two-note bell (rising), not too often. */
-  joinChime() {
-    if (!this.ctx || this.settings.muted) return;
-    const now = this.ctx.currentTime;
-    if (now - (this.lastJoinChime || -9) < 1.5) return;
-    this.lastJoinChime = now;
-    const ctx = this.ctx;
-    const out = ctx.createGain(); out.gain.value = 0.11; out.connect(this.fxBus);
-    [[783.99, 0], [1174.66, 0.16]].forEach(([f, dt]) => { // G5 then D6
-      const t = now + 0.02 + dt;
-      for (const [k, a, tau] of [[1, 1, 0.55], [2.76, 0.25, 0.18], [5.4, 0.08, 0.08]]) { // bell-like partials
-        const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * k;
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(a, t + 0.008);
-        g.gain.setTargetAtTime(0.0001, t + 0.01, tau);
-        o.connect(g).connect(out); o.start(t); o.stop(t + tau * 8);
-      }
-    });
-  }
-
-  // ---------------------------------------------------------------- piano
-  /** Lazily built piano bus: dry + a short room reverb, under the Effects volume. */
-  pianoBus() {
-    if (this.piano) return this.piano;
-    const ctx = this.ctx;
-    const bus = ctx.createGain(); bus.gain.value = 0.9;
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.003; comp.release.value = 0.2;
-    bus.connect(comp).connect(this.fxBus);
-    // Reverb impulse: 2.2 s of decaying, slightly darkened noise.
-    const len = Math.floor(ctx.sampleRate * 2.2);
-    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = ir.getChannelData(ch); let lp = 0;
-      for (let i = 0; i < len; i++) { lp = lp * 0.6 + (Math.random() * 2 - 1) * 0.4; d[i] = lp * Math.pow(1 - i / len, 3.2); }
-    }
-    const verb = ctx.createConvolver(); verb.buffer = ir;
-    const wet = ctx.createGain(); wet.gain.value = 0.28;
-    bus.connect(verb).connect(wet).connect(comp);
-    this.piano = { bus, voices: new Map(), sustain: new Map() };
-    return this.piano;
-  }
-
-  /** Start a piano note. who = player id (each player has their own sustain pedal).
-   *  gain 0..1 (distance), pan -1..1. */
-  pianoOn(who, midi, { gain = 1, pan = 0 } = {}) {
-    if (!this.ctx || this.settings.muted || gain <= 0.01) return;
-    const ctx = this.ctx, P = this.pianoBus();
-    const key = `${who}:${midi}`;
-    this.pianoStop(key, 0.03); // re-striking a ringing key
-    if (P.voices.size > 28) this.pianoStop(P.voices.keys().next().value, 0.05); // voice limit: oldest goes
-    const t = ctx.currentTime + 0.005;
-    const f = 440 * Math.pow(2, (midi - 69) / 12);
-    // How long it rings: low notes ring for seconds, high notes die faster.
-    const tau = Math.min(3.2, Math.max(0.45, 1.5 * Math.sqrt(261.6 / f)));
-    const out = ctx.createGain();
-    const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    if (panner) { panner.pan.value = Math.max(-0.85, Math.min(0.85, pan)); out.connect(panner).connect(P.bus); } else out.connect(P.bus);
-    const level = 0.16 * gain * Math.min(1.4, Math.sqrt(440 / f) * 0.9 + 0.3);
-    out.gain.setValueAtTime(0.0001, t);
-    out.gain.exponentialRampToValueAtTime(level, t + 0.004);
-    out.gain.setTargetAtTime(level * 0.55, t + 0.004, 0.12);  // quick initial drop (the "ping")
-    out.gain.setTargetAtTime(0.0001, t + 0.12, tau);          // then the long ring
-    const tone = ctx.createBiquadFilter(); tone.type = 'lowpass';
-    tone.frequency.setValueAtTime(Math.min(16000, f * 9), t);
-    tone.frequency.setTargetAtTime(Math.min(9000, f * 3.5), t, 0.4); // gets mellower as it rings
-    tone.connect(out);
-    const oscs = [];
-    const B = 0.00035; // string stiffness: partials a little sharp, as on a real piano
-    const amps = [1, 0.55, 0.32, 0.22, 0.12, 0.08, 0.05];
-    amps.forEach((a, i) => {
-      const k = i + 1, fk = f * k * Math.sqrt(1 + B * k * k);
-      if (fk > 15000) return;
-      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = fk;
-      o.detune.value = (Math.random() - 0.5) * 3;
-      const g = ctx.createGain(); g.gain.setValueAtTime(a, t);
-      g.gain.setTargetAtTime(0, t + 0.01, tau / Math.pow(k, 0.8)); // upper partials fade first
-      o.connect(g).connect(tone); o.start(t); oscs.push(o);
-    });
-    // Hammer: a tiny felt "thock" of filtered noise.
-    if (this.white) {
-      const n = ctx.createBufferSource(); n.buffer = this.white;
-      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = Math.min(5000, f * 3); bp.Q.value = 1.2;
-      const ng = ctx.createGain(); ng.gain.setValueAtTime(0.5, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
-      n.connect(bp).connect(ng).connect(out); n.start(t, Math.random()); n.stop(t + 0.05);
-    }
-    const end = t + 0.12 + tau * 7;
-    for (const o of oscs) o.stop(end);
-    const v = { out, oscs, held: true, who };
-    P.voices.set(key, v);
-    oscs[0].onended = () => { if (P.voices.get(key) === v) P.voices.delete(key); try { out.disconnect(); } catch {} };
-  }
-
-  /** Key released: the damper stops the string, unless that player's pedal is down. */
-  pianoOff(who, midi) {
-    const P = this.piano; if (!P) return;
-    const key = `${who}:${midi}`, v = P.voices.get(key); if (!v) return;
-    v.held = false;
-    if (!P.sustain.get(who)) this.pianoStop(key, 0.09);
-  }
-
-  /** Sustain pedal (Space): while down, released keys keep ringing. */
-  pianoPedal(who, down) {
-    const P = this.piano; if (!P) return;
-    P.sustain.set(who, down);
-    if (!down) for (const [key, v] of P.voices) if (v.who === who && !v.held) this.pianoStop(key, 0.12);
-  }
-
-  /** Release everything a player is playing (they left the bench). */
-  pianoAllOff(who) {
-    const P = this.piano; if (!P) return;
-    P.sustain.set(who, false);
-    for (const [key, v] of P.voices) if (v.who === who) this.pianoStop(key, 0.15);
-  }
-
-  pianoStop(key, time) {
-    const P = this.piano, v = P?.voices.get(key); if (!v) return;
-    P.voices.delete(key);
-    const t = this.ctx.currentTime;
-    v.out.gain.cancelScheduledValues(t);
-    v.out.gain.setValueAtTime(Math.max(0.0001, v.out.gain.value), t);
-    v.out.gain.setTargetAtTime(0.0001, t, time);
-    for (const o of v.oscs) { try { o.stop(t + time * 8); } catch {} }
   }
 
   /** Coffee machine sound. */
