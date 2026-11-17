@@ -1,5 +1,7 @@
+
 # The Waiting Room on Cloudflare (Workers + Durable Objects + D1 + static assets).
 # See docs/DEPLOY.md for the step-by-step setup.
+
 name = "the-waiting-room"
 main = "worker/index.js"
 compatibility_date = "2025-09-01"
@@ -22,11 +24,13 @@ new_sqlite_classes = ["WaitingRoom"]
 [[d1_databases]]
 binding = "DB"
 database_name = "waiting-room"
-database_id = "d16622a0-28d5-43df-bb88-d8fb9e19026e"   # printed by: npx wrangler d1 create waiting-room
+database_id = "d16622a0-28d5-43df-bb88-d8fb9e19026e"
 migrations_dir = "worker/migrations"
 
 [vars]
 TIMEZONE = "Asia/Kolkata"
 TRUST_PROXY = "1"
+ALLOWED_ORIGINS = "https://YOUR-PAGES-PROJECT.pages.dev"
+
 # Secrets are set with `npx wrangler secret put NAME` (never in this file):
-#   HASH_SECRET, ADMIN_TOKEN, ELEVENLABS_API_KEY (optional)
+# HASH_SECRET, ADMIN_TOKEN, ELEVENLABS_API_KEY (optional)
