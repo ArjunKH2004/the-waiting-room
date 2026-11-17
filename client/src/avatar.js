@@ -71,8 +71,26 @@ export class Avatar {
     this.root.add(this.label);
   }
 
+  /** Live text while this visitor is typing (C). Empty text removes it. */
+  setDraft(text, done = false) {
+    if (!text) { if (this.draft) this.clearBubble(); return; }
+    if (done) { this.say(text); return; } // finished: stays a few seconds, then fades
+    this.clearBubble();
+    this.bubble = textSprite(`${text}▍`, { bg: 'rgba(245,241,232,0.78)', fg: '#3a3d42' });
+    this.bubble.center.set(0.5, 0);
+    this.bubble.position.y = this.body.topY + 0.4;
+    this.root.add(this.bubble);
+    this.draft = true;
+    this.bubbleT = 30; // clears itself if the typist disappears mid-sentence
+  }
+
+  clearBubble() {
+    if (this.bubble) { this.root.remove(this.bubble); this.bubble.material.map.dispose(); this.bubble = null; }
+    this.draft = false;
+  }
+
   say(text) {
-    if (this.bubble) { this.root.remove(this.bubble); this.bubble.material.map.dispose(); }
+    this.clearBubble();
     this.bubble = textSprite(text, { bg: 'rgba(245,241,232,0.92)', fg: '#1d1f22' });
     this.bubble.center.set(0.5, 0);
     this.bubble.position.y = this.body.topY + 0.4;

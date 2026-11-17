@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { SEATS, ROOM, POINTS } from '../../../shared/config.js';
 import { terrazzo, carpet, woodPanels, canvasTexture } from './textures.js';
 import { dotMatrixSign } from './dotMatrix.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { assetUrl } from '../api.js';
 
 const W = ROOM.halfWidth;          // half width (x)
 const BACK = ROOM.backZ;           // back wall z
@@ -228,17 +230,38 @@ export function buildLounge() {
   group.add(clock);
 
   // ---------------------------------------------------------- plants
-  const plant = (x, z, s = 1) => {
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * s, 0.28 * s, 0.6 * s, 16), M.plantPot); pot.position.set(x, 0.3 * s, z); add(pot);
+  // Houseplants: Quaternius "Ultimate Home Interior" models (CC0) in
+  // client/public/models/plants. A simple procedural plant shows until they load
+  // (or if they can't), then the model takes its place.
+  const plantLoader = new GLTFLoader();
+  const plant = (x, z, s = 1, model = 7, height = 1.6, turn = 0) => {
+    const holder = new THREE.Group(); holder.position.set(x, 0, z); group.add(holder);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * s, 0.28 * s, 0.6 * s, 16), M.plantPot); pot.position.y = 0.3 * s; pot.castShadow = pot.receiveShadow = true; holder.add(pot);
     for (let i = 0; i < 7; i++) {
       const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35 * s, 0), M.leaf);
       const a = (i / 7) * Math.PI * 2;
-      leaf.position.set(x + Math.cos(a) * 0.22 * s, (0.9 + (i % 3) * 0.35) * s, z + Math.sin(a) * 0.22 * s);
-      leaf.scale.set(0.8, 1.4, 0.8); add(leaf);
+      leaf.position.set(Math.cos(a) * 0.22 * s, (0.9 + (i % 3) * 0.35) * s, Math.sin(a) * 0.22 * s);
+      leaf.scale.set(0.8, 1.4, 0.8); leaf.castShadow = true; holder.add(leaf);
     }
     colliders.push([x - 0.4 * s, z - 0.4 * s, x + 0.4 * s, z + 0.4 * s]);
+    plantLoader.loadAsync(assetUrl(`/models/plants/houseplant_${model}.glb`)).then((gltf) => {
+      const m = gltf.scene;
+      m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      const box = new THREE.Box3().setFromObject(m);
+      const k = height / (box.max.y - box.min.y);
+      m.scale.setScalar(k);
+      m.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k, -(box.min.z + box.max.z) / 2 * k);
+      m.rotation.y = turn;
+      holder.clear(); holder.add(m);
+    }).catch(() => {});
   };
-  plant(-19, 9.2, 1.3); plant(19, 9.2, 1.3); plant(-6.3, -11.3); plant(6.3, -11.3); plant(-19.1, -11.2, 1.1); plant(10.6, 8.4 - 1.0, 0.8);
+  // [x, z, footprint scale, model, height (m), turn]
+  plant(-19, 9.2, 1.3, 7, 1.7, 0.4);       // window corners: big leafy monsteras
+  plant(19, 9.2, 1.3, 6, 1.6, -0.6);
+  plant(-6.3, -11.3, 1, 4, 1.25, 0);       // either side of the message board
+  plant(6.3, -11.3, 1, 3, 1.15, 0.8);
+  plant(-19.1, -11.2, 1.1, 1, 1.4, 0.3);   // back corner by the entrance
+  plant(10.6, 8.4 - 1.0, 0.8, 5, 1.0, 0);  // by the column near the gate desk
 
   // ---------------------------------------------------------- interior lights
   const lights = [];

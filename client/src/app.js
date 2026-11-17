@@ -25,7 +25,9 @@ const ZOOM_FOV = 20, NORMAL_FOV = 60; // hold the middle mouse button
 const CLICK_SLOP = 6;     // px a press may move and still count as a click
 const RADIUS = 0.3;
 const COFFEE_SPOT = { x: 15, z: -8.4 };
-const QUALITY_KEY = 'wr.quality';
+// High-quality lighting is on by default. (v2: earlier saved 'low' choices are reset,
+// so everyone starts with it on; unticking it is remembered again from now on.)
+const QUALITY_KEY = 'wr.quality.v2';
 
 export class App {
   constructor({ canvas, net, audio, clock, hud, timeZone = 'Asia/Kolkata' }) {
@@ -148,7 +150,7 @@ export class App {
       else if (k === 'h' || k === '?') this.hud.openHelp();
       else if (k === ' ') { e.preventDefault(); this.jump(); }
       else if (k === 'r') this.hud.openArchive();
-      else if (k === 'c') { e.preventDefault(); this.input.keys.clear(); this.hud.openBubble((t) => this.say(t.slice(0, 52))); }
+      else if (k === 'c') { e.preventDefault(); this.input.keys.clear(); this.hud.openBubble((t, done) => this.sendDraft(t, done)); }
       else if (k === 'l') { document.exitPointerLock?.(); document.getElementById('btn-face').click(); }
     });
     window.addEventListener('keyup', (e) => this.input.keys.delete(e.key.toLowerCase()));
@@ -383,6 +385,10 @@ export class App {
       if (m.id === this.selfId) this.self?.avatar.say(m.text); else who?.avatar.say(m.text);
       this.hud.chatLine(m.id === this.selfId ? 'You' : (who?.name || 'Someone'), m.text);
     });
+    on('typing', (m) => {
+      if (this.muted.has(m.id)) return;
+      this.players.get(m.id)?.avatar.setDraft(m.text, m.done);
+    });
     on('cup', (m) => { const p = this.players.get(m.id); if (p) p.avatar.setCup(m.on); });
     on('profile', (m) => {
       const p = this.players.get(m.id); if (!p) return;
@@ -455,7 +461,25 @@ export class App {
     s.avatar.playEmote('jump'); this.net.send({ t: 'emote', e: 'jump' });
   }
   emote(e) { if (!this.self) return; this.self.avatar.playEmote(e); this.net.send({ t: 'emote', e }); }
-  say(text) { this.net.send({ t: 'chat', text }); }
+  /** Live typing: send what is in the speech bubble, at most ~8 times a second
+   *  (the latest text always goes out). Empty text clears it for everyone. */
+  sendDraft(text, done = false) {
+    this.draftText = String(text).slice(0, 52);
+    const now = performance.now();
+    const flush = (fin = false) => { this.draftTimer = null; this.lastDraftAt = performance.now(); this.net.send({ t: 'typing', text: this.draftText, done: fin }); };
+    if (done || !this.draftText) {
+      // Finished or erased: send right away. Your own head shows what was left.
+      clearTimeout(this.draftTimer); this.draftTimer = null;
+      if (this.draftText) this.self?.avatar.say(this.draftText); else this.self?.avatar.clearBubble();
+      return flush(done);
+    }
+    if (this.draftTimer) return;
+    const wait = 120 - (now - (this.lastDraftAt || 0));
+    if (wait <= 0) flush(); else this.draftTimer = setTimeout(flush, wait);
+  }
+
+  say(text) {
+    clearTimeout(this.draftTimer); this.draftTimer = null; this.net.send({ t: 'chat', text }); }
 
   interactionTarget() {
     const s = this.self; if (!s) return null;

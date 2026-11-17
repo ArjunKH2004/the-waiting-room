@@ -4,6 +4,7 @@ export const LIMITS = {
   messageMax: 180,          // characters in a board message
   nameMax: 24,              // characters in a display name
   chatMax: 160,             // characters in a chat line
+  bubbleMax: 52,            // characters in a speech bubble (C)
   roomCapacity: 24,         // visitors per lounge instance (see docs/DECISIONS.md)
   facePx: 256,              // face texture is FACE_PX x FACE_PX PNG
   faceMaxBytes: 220_000,    // max decoded PNG size

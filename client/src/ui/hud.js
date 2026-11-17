@@ -27,11 +27,13 @@ export function createHud({ onChat }) {
 
   // ---- C: speech bubble input that follows your character's head
   const bubble = $('say-bubble'), sayInput = $('say-input'), sayCount = $('say-count');
-  let onSay = null;
+  let onDraft = null;
   let relock = false;
-  const closeBubble = () => {
+  const closeBubble = (keep = true) => {
     if (bubble.hidden) return;
-    bubble.hidden = true; sayInput.value = ''; onSay = null; sayInput.blur();
+    // Finished: the text stays above your head for a few seconds. Erased (Esc): gone.
+    onDraft?.(keep ? sayInput.value.trim() : '', true);
+    bubble.hidden = true; sayInput.value = ''; onDraft = null; sayInput.blur();
     // Go back to mouse-look if it was on before the bubble opened (works after Enter;
     // browsers may refuse after Esc, then a click resumes it).
     if (relock) { relock = false; const c = $('scene'); try { c.requestPointerLock()?.catch?.(() => {}); } catch {} }
@@ -39,22 +41,23 @@ export function createHud({ onChat }) {
   sayInput.addEventListener('input', () => {
     const n = Array.from(sayInput.value).length;
     sayCount.textContent = `${n}/52`; sayCount.classList.toggle('full', n >= 52);
+    onDraft?.(sayInput.value); // live: others see it as you type
   });
   sayInput.addEventListener('keydown', (e) => {
     e.stopPropagation();
-    if (e.key === 'Enter') { e.preventDefault(); const v = sayInput.value.trim(); const send = onSay; closeBubble(); if (v && send) send(v); }
-    else if (e.key === 'Escape') { e.preventDefault(); closeBubble(); }
+    if (e.key === 'Enter') { e.preventDefault(); closeBubble(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeBubble(false); }
   });
   sayInput.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== sayInput) closeBubble(); }, 0));
 
   return {
     handlers,
-    openBubble(send) {
+    openBubble(draft) {
       // Free the mouse while typing: with pointer lock on, the browser swallows Esc
       // (it only releases the mouse), so Esc could not close the bubble.
       relock = document.pointerLockElement != null;
       if (relock) document.exitPointerLock();
-      onSay = send; bubble.hidden = false; sayInput.value = ''; sayCount.textContent = '0/52'; sayCount.classList.remove('full'); sayInput.focus(); },
+      onDraft = draft || null; bubble.hidden = false; sayInput.value = ''; sayCount.textContent = '0/52'; sayCount.classList.remove('full'); sayInput.focus(); },
     get bubbleOpen() { return !bubble.hidden; },
     placeBubble(x, y) { bubble.style.left = `${Math.round(x)}px`; bubble.style.top = `${Math.round(y)}px`; },
     show() { hud.hidden = false; this.pointerLock(document.pointerLockElement != null); },

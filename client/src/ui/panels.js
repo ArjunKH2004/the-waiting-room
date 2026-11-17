@@ -207,14 +207,14 @@ export function setupPeople({ getPeople, isMuted, toggleMute }) {
 }
 
 // ------------------------------------------------------------------ sound + display
-export function setupSound(audio, { quality, setQuality }) {
+export function setupSound(audio, { quality, setQuality, getQuality }) {
   const s = audio.settings;
   const bindRange = (id, key) => { const i = $(id); i.value = s[key]; i.oninput = () => audio.set(key, Number(i.value)); };
   const bindCheck = (id, key) => { const i = $(id); i.checked = !!s[key]; i.onchange = () => audio.set(key, i.checked); };
   bindRange('s-master', 'master'); bindRange('s-ambience', 'ambience'); bindRange('s-effects', 'effects'); bindRange('s-music', 'music');
   bindCheck('s-muted', 'muted'); bindCheck('s-flaps', 'flaps'); bindCheck('s-voice', 'voice');
   $('s-quality').checked = quality; $('s-quality').onchange = () => setQuality($('s-quality').checked);
-  return { open() { $('s-muted').checked = audio.settings.muted; openDialog($('sound')); } };
+  return { open() { $('s-muted').checked = audio.settings.muted; $('s-quality').checked = getQuality ? getQuality() : $('s-quality').checked; openDialog($('sound')); } };
 }
 
 // ------------------------------------------------------------------ LeanBean

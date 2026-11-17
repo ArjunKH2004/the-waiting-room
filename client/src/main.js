@@ -50,7 +50,7 @@ async function boot() {
   const kiosk = setupKiosk({ getName: () => profile?.name || '' });
   const archive = setupArchive();
   const people = setupPeople({ getPeople: () => app.people(), isMuted: (id) => app.muted.has(id), toggleMute: (id) => (app.muted.has(id) ? app.muted.delete(id) : app.muted.add(id)) });
-  const sound = setupSound(audio, { quality: app.quality, setQuality: (on) => app.setQuality(on) });
+  const sound = setupSound(audio, { quality: app.quality, setQuality: (on) => app.setQuality(on), getQuality: () => app.quality });
   const leanbean = setupLeanBean({ MUSIC, formatStamp, getMusicTrack: () => app.musicTrack(), getCup: () => !!app.self?.cup, onCoffee: () => app.coffee(), onTrack: (i) => app.requestTrack(i), isPaused: () => app.musicPaused(), onTogglePause: () => app.toggleMusicPause() });
   Object.assign(hud.handlers, {
     leanbean: () => leanbean.open(),

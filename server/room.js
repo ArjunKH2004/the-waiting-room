@@ -38,6 +38,7 @@ export class World {
     this.chatLimiter = new RateLimiter({ windowMs: 10_000, max: 5 });
     this.emoteLimiter = new RateLimiter({ windowMs: 3_000, max: 6 });
     this.musicLimiter = new RateLimiter({ windowMs: 10_000, max: 1 });
+    this.typingLimiter = new RateLimiter({ windowMs: 2_000, max: 24 });
     this.timer = null; this.sweeper = null;
   }
 
@@ -47,7 +48,7 @@ export class World {
     if (this.timer) return;
     this.timer = setInterval(() => this.tick(), TICK_MS);
     this.sweeper = setInterval(() => {
-      this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep();
+      this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep(); this.typingLimiter.sweep();
       // Drop connections that have gone silent (clients ping every 15 s).
       const now = Date.now();
       for (const l of this.lounges) for (const p of l.players.values()) {
@@ -170,6 +171,7 @@ export class World {
       case 'stand': return this.onStand(p);
       case 'emote': return this.onEmote(p, msg);
       case 'chat': return this.onChat(p, msg);
+      case 'typing': return this.onTyping(p, msg);
       case 'cup': return this.onCup(p, msg);
       case 'profile': return this.onProfile(p, msg);
       case 'music': return this.onMusic(p, msg);
@@ -236,6 +238,16 @@ export class World {
     // Chat is not stored. Lines that trip the language filter are masked.
     if (holdReason(clean, '') === 'language') clean = clean.replace(/\S/g, (c, i) => (i % 3 === 0 ? c : '•'));
     p.lounge.send({ t: 'chat', id: p.id, text: clean, at: Date.now() });
+  }
+
+  /** Live speech bubble: what a visitor types appears above their head as they type.
+   *  done = finished typing (the bubble lingers, then fades). Empty text clears it.
+   *  Not stored and not part of the chat log. */
+  onTyping(p, { text, done }) {
+    let clean = cleanText(typeof text === 'string' ? text : '', LIMITS.bubbleMax);
+    if (this.typingLimiter.take(p.visitorHash)) return; // a later update or the final chat line follows
+    if (clean && holdReason(clean, '') === 'language') clean = clean.replace(/\S/g, (c, i) => (i % 3 === 0 ? c : '•'));
+    p.lounge.send({ t: 'typing', id: p.id, text: clean, done: !!done }, p.id);
   }
 
   /** A visitor asks LeanBean for a song: everyone in the lounge switches to it. */

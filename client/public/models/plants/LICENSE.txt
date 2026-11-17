@@ -1,0 +1,3 @@
+houseplant_*.glb are converted (OBJ -> glTF) from the Ultimate Home Interior pack
+by Quaternius (https://quaternius.com/packs/ultimatehomeinterior.html),
+released under CC0 1.0 Universal (public domain).
