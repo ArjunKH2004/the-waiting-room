@@ -72,6 +72,8 @@ export class BlockyBody {
     const headSkin = solid(skin, seedBase + 10, 0.05);
     box(D.head, [headSkin, headSkin, headSkin, headSkin, faceMat, headSkin], this.head, [0, hh / 2, 0]);
     this.faceMarker = new THREE.Object3D(); this.faceMarker.position.set(0, hh * 0.5, hd / 2); this.head.add(this.faceMarker);
+    // The mouth (pixel rows 11-13 of 16 on the face): where a sigh's breath comes out.
+    this.mouthMarker = new THREE.Object3D(); this.mouthMarker.position.set(0, hh * 0.28, hd / 2 + 0.02); this.head.add(this.mouthMarker);
 
     // ---------- hair: a slightly larger shell with transparent pixels + extra blocks
     const masks = hairMasks(look.hair);
@@ -227,7 +229,10 @@ export class BlockyBody {
   }
   get jumping() { return this.jumpY > 0 || this.jumpV > 0; }
 
-  update(dt, { speed = 0, sitting = false, seatHeight = 0.45 } = {}) {
+  /** A note was played at the piano: one hand taps (low notes left hand, high right). */
+  tapKey(side) { this.tap = this.tap || { [-1]: 0, [1]: 0 }; this.tap[side] = 1; }
+
+  update(dt, { speed = 0, sitting = false, seatHeight = 0.45, piano = false } = {}) {
     this.sit += ((sitting ? 1 : 0) - this.sit) * Math.min(1, dt * 7);
     const s = this.sit;
     const walk = Math.min(1, speed / 2.2) * (1 - s);
@@ -249,7 +254,14 @@ export class BlockyBody {
       A.sh.rotation.z = A.side * (0.06 + breathe);
       A.sh.position.y = D.torso[1] - 0.05;
       if (A.side > 0 && this.holdingCup) A.sh.rotation.x = -0.9 + (A.side > 0 ? -sw : sw) * 0.08 * walk;
+      if (piano) {
+        // Hands forward on the keys; a played note dips that hand.
+        const tap = this.tap ? this.tap[A.side] || 0 : 0;
+        A.sh.rotation.x = -1.2 + tap * 0.18;
+        A.sh.rotation.z = -A.side * 0.12;
+      }
     }
+    if (this.tap) for (const k of [-1, 1]) this.tap[k] = Math.max(0, this.tap[k] - dt * 7);
 
     // jump: simple ballistic hop of the whole body; arms up, legs tucked
     if (this.jumpV > 0 || this.jumpY > 0) {
