@@ -1,5 +1,6 @@
 // Blocky (voxel) characters: a big cube head with a pixel-art face, a small boxy
 // body, mitten hands and chunky shoes. Everything is built and animated in code.
+
 import * as THREE from 'three';
 import { validateLook } from '../../shared/avatar.js';
 import {
