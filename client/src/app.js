@@ -144,6 +144,10 @@ export class App {
     const locked = () => document.pointerLockElement === c;
     const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') || document.querySelector('dialog[open]') || this.mode !== 'lounge'; };
     window.addEventListener('keydown', (e) => {
+      // Ctrl+\ (Cmd+\ on a Mac): hide / show the on-screen interface, e.g. for screenshots.
+      if ((e.ctrlKey || e.metaKey) && (e.code === 'Backslash' || e.code === 'IntlBackslash' || e.key === '\\')) {
+        e.preventDefault(); document.body.classList.toggle('ui-hidden'); return;
+      }
       if (typing()) return;
       const k = e.key.toLowerCase();
       // Esc releases the mouse (the browser insists); any other key press takes it back.
@@ -156,7 +160,7 @@ export class App {
       }
       if (e.repeat) return;
       if (k === 'e') this.interact();
-      else if (k === 'enter') { e.preventDefault(); document.exitPointerLock?.(); this.hud.focusChat(); }
+      else if (k === 'enter') { e.preventDefault(); document.body.classList.remove('ui-hidden'); document.exitPointerLock?.(); this.hud.focusChat(); }
       else if (['1', '2', '3', '4', '5'].includes(k)) this.emote(['wave', 'nod', 'shrug', 'sigh', 'dance'][Number(k) - 1]);
       else if (k === 'p') this.hud.openPeople();
       else if (k === 'm') { this.audio.set('muted', !this.audio.settings.muted); this.hud.notice(this.audio.settings.muted ? 'Sound off' : 'Sound on'); }
@@ -569,7 +573,7 @@ export class App {
     }
     if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.pedal(true); return; }
     if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); this.net.send({ t: 'stand' }); return; }
-    if (e.key === 'Enter') { e.preventDefault(); document.exitPointerLock?.(); this.hud.focusChat(); }
+    if (e.key === 'Enter') { e.preventDefault(); document.body.classList.remove('ui-hidden'); document.exitPointerLock?.(); this.hud.focusChat(); }
   }
 
   playNote(n, on) {
