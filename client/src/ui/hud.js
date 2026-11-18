@@ -144,6 +144,7 @@ export function createHud({ onChat }) {
     helpfulLive: (serial, count) => handlers.helpfulLive?.(serial, count),
     openPeople: () => handlers.people?.(),
     openHelp: () => handlers.help?.(),
+    openOptions: (pane) => handlers.options?.(pane),
     peopleChanged: () => handlers.peopleChanged?.(),
     archiveLive: (m) => handlers.archiveLive?.(m),
   };

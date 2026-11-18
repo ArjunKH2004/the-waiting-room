@@ -165,10 +165,11 @@ export class App {
       else if (k === 'p') this.hud.openPeople();
       else if (k === 'm') { this.audio.set('muted', !this.audio.settings.muted); this.hud.notice(this.audio.settings.muted ? 'Sound off' : 'Sound on'); }
       else if (k === 'h' || k === '?') this.hud.openHelp();
+      else if (k === 'escape') { e.preventDefault(); setTimeout(() => this.hud.openOptions(), 0); } // after this key press, or its default would close it again
       else if (k === ' ') { e.preventDefault(); this.jump(); }
       else if (k === 'r') this.hud.openArchive();
       else if (k === 'c') { e.preventDefault(); this.input.keys.clear(); this.hud.openBubble((t, done) => this.sendDraft(t, done)); }
-      else if (k === 'l') { document.exitPointerLock?.(); document.getElementById('btn-face').click(); }
+      else if (k === 'l') this.hud.openOptions('identity');
     });
     window.addEventListener('keyup', (e) => {
       this.input.keys.delete(e.key.toLowerCase());
@@ -180,9 +181,13 @@ export class App {
     });
     window.addEventListener('blur', () => { this.input.keys.clear(); this.blurAt = performance.now(); this.releasePiano(); });
     // At the piano, Esc (which also frees the mouse) means "stop playing".
+    // Esc frees the mouse (the browser does that itself, and the key press usually never
+    // reaches the page). So the mouse being let go *by the visitor* means Esc: open the
+    // options - or at the piano, get up. Our own releases (chat, dialogs) are excluded by typing().
     document.addEventListener('pointerlockchange', () => {
-      if (locked() || !this.atPiano() || typing() || document.hidden || performance.now() - (this.blurAt || 0) < 500) return;
-      this.net.send({ t: 'stand' });
+      if (locked() || typing() || document.hidden || performance.now() - (this.blurAt || 0) < 500) return;
+      if (this.atPiano()) this.net.send({ t: 'stand' });
+      else this.hud.openOptions();
     });
     const I = this.input;
     this.isLocked = locked;
@@ -375,11 +380,11 @@ export class App {
       this.hadWelcome = true;
       this.music = m.music ? { base: m.music.base, startedAt: m.music.startedAt, paused: m.music.paused } : null;
       this.selfSince = m.self.since;
-      if (m.visits) this.people.setHistory(m.visits);
+      if (m.visits) { this.visits = m.visits; this.people.setHistory(m.visits); }
       this.hud.setCounts(m.counts.lounges.find((l) => l.id === m.lounge)?.visitors ?? 1, m.counts.total, m.lounge);
       this.hud.peopleChanged();
     });
-    on('visits', (m) => this.people.setHistory(m.visits));
+    on('visits', (m) => { this.visits = m.visits; this.people.setHistory(m.visits); this.hud.peopleChanged(); });
     on('music', (m) => {
       this.music = { base: m.base, startedAt: m.startedAt, paused: m.paused };
       if (m.action === 'pause') { this.leanBean.paused(); this.hud.notice(`${m.by} asked LeanBean to pause the music.`); }
@@ -513,7 +518,7 @@ export class App {
   musicPaused() { return !!this.music?.paused; }
   toggleMusicPause() { this.net.send({ t: 'music', action: this.music?.paused ? 'resume' : 'pause' }); }
 
-  people() { return [...this.players.values()].map((p) => ({ id: p.id, name: p.name })); }
+  peopleList() { return [...this.players.values()].map((p) => ({ id: p.id, name: p.name })); }
 
   // ------------------------------------------------------------ actions
   jump() {

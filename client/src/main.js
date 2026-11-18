@@ -6,7 +6,8 @@ import { AudioEngine } from './audio.js';
 import { App } from './app.js';
 import { loadUiFonts } from './fonts.js';
 import { createHud } from './ui/hud.js';
-import { openAvatarEditor, savedLook } from './ui/avatarEditor.js';
+import { openAvatarEditor, mountAvatarEditor, savedLook, saveLook, validName } from './ui/avatarEditor.js';
+import { showPane, onPane, closeOptions } from './ui/options.js';
 import { setupKiosk, setupArchive, setupPeople, setupSound, setupLeanBean, openDialog } from './ui/panels.js';
 import { MUSIC, formatStamp } from '../../shared/music.js';
 import { DEFAULT_CLOCK } from '../../shared/timeline.js';
@@ -51,19 +52,44 @@ async function boot() {
   let profile = loadProfile();
   const kiosk = setupKiosk({ getName: () => profile?.name || '' });
   const archive = setupArchive();
-  const people = setupPeople({ getPeople: () => app.people(), isMuted: (id) => app.muted.has(id), toggleMute: (id) => (app.muted.has(id) ? app.muted.delete(id) : app.muted.add(id)) });
+  const people = setupPeople({ getHistory: () => app.visits || [], getPeople: () => app.peopleList(), isMuted: (id) => app.muted.has(id), toggleMute: (id) => (app.muted.has(id) ? app.muted.delete(id) : app.muted.add(id)) });
   const sound = setupSound(audio, { quality: app.quality, setQuality: (on) => app.setQuality(on), getQuality: () => app.quality });
   const leanbean = setupLeanBean({ MUSIC, formatStamp, getMusicTrack: () => app.musicTrack(), getCup: () => !!app.self?.cup, onCoffee: () => app.coffee(), onTrack: (i) => app.requestTrack(i), isPaused: () => app.musicPaused(), onTogglePause: () => app.toggleMusicPause() });
   Object.assign(hud.handlers, {
     leanbean: () => leanbean.open(),
-    kiosk: () => kiosk.open(), archive: (opts) => archive.open(opts), helpfulLive: (serial, count) => archive.helpfulLive(serial, count), people: () => people.open(), help: () => openDialog($('help')),
+    kiosk: () => kiosk.open(), archive: (opts) => archive.open(opts), helpfulLive: (serial, count) => archive.helpfulLive(serial, count), people: () => people.open(), help: () => showPane('help'),
+    options: (pane) => showPane(pane),
     peopleChanged: () => people.refresh(), archiveLive: (m) => archive.live(m),
   });
   for (const b of document.querySelectorAll('[data-emote]')) b.onclick = () => { app.emote(b.dataset.emote); b.blur(); };
-  $('btn-archive').onclick = () => archive.open();
-  $('btn-people').onclick = () => people.open();
-  $('btn-sound').onclick = () => sound.open();
-  $('btn-help').onclick = () => openDialog($('help'));
+
+  // ---- Options: Identity & Appearance (changes apply live, a moment after the last click)
+  let editor = null, applyTimer = 0;
+  const applyProfile = () => {
+    clearTimeout(applyTimer); applyTimer = 0;
+    if (!editor) return;
+    const name = $('o-name').value.replace(/\s+/g, ' ').trim();
+    const look = editor.getLook();
+    profile = { name: validName(name) ? name : profile.name, look };
+    saveProfile(profile); saveLook(look);
+    app.self?.avatar.setLook(look);
+    app.selfName = profile.name; app.self?.avatar.setName(profile.name);
+    net.send({ t: 'profile', name: profile.name, look });
+  };
+  const scheduleApply = () => { clearTimeout(applyTimer); applyTimer = setTimeout(applyProfile, 500); };
+  onPane('identity', {
+    show() {
+      $('o-name').value = profile?.name || ''; $('o-name-error').textContent = '';
+      editor = mountAvatarEditor({ canvas: $('o-preview'), root: $('o-ae-options'), initialLook: profile?.look, onChange: scheduleApply });
+    },
+    hide() { if (applyTimer) applyProfile(); editor?.dispose(); editor = null; },
+  });
+  $('o-name').oninput = () => {
+    const ok = validName($('o-name').value);
+    $('o-name-error').textContent = ok ? '' : 'Please enter a name - it is shown above you in the lounge.';
+    if (ok) scheduleApply();
+  };
+  $('o-name').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); $('o-name').blur(); } };
 
   async function customise({ allowCancel = false } = {}) {
     $('intro').hidden = true;
@@ -93,19 +119,10 @@ async function boot() {
   if (profile?.look && profile?.name) { $('intro-return').hidden = false; $('intro-enter').textContent = 'Change how you look'; }
   $('intro-enter').onclick = async () => { if (await customise()) enter(); else $('intro').hidden = false; };
   $('intro-return').onclick = () => enter();
-  $('btn-face').onclick = async () => {
-    hud.hide(); document.exitPointerLock?.();
-    if (await customise({ allowCancel: true })) {
-      app.self?.avatar.setLook(profile.look);
-      app.selfName = profile.name;
-      app.self?.avatar.setName(profile.name);
-      net.send({ t: 'profile', name: profile.name, look: profile.look });
-    }
-    hud.show();
-  };
   for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => { document.exitPointerLock?.(); openDialog($(b.dataset.open)); };
   $('cr-close').onclick = () => $('credits').close();
-  $('btn-leave').onclick = () => {
+  $('o-leave').onclick = () => {
+    closeOptions();
     app.leave(); hud.hide();
     $('farewell').hidden = false;
   };

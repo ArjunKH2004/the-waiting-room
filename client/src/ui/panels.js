@@ -3,13 +3,14 @@
 import { api } from '../api.js';
 import { SplitFlap, wrapText } from '../scene/splitflap.js';
 import { LIMITS } from '../../../shared/config.js';
+import { showPane, isPaneOpen, onPane } from './options.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k) => k != null)); return e; };
 const serialLabel = (n) => `No. ${String(n).padStart(6, '0')}`;
 
 export function openDialog(d) { document.exitPointerLock?.(); if (!d.open) d.showModal(); }
-for (const [d, btn] of [['people', 'p-close'], ['sound', 's-close'], ['help', 'h-close'], ['archive', 'a-close'], ['credits', 'cr-close'], ['leanbean', 'lb-close']]) {
+for (const [d, btn] of [['credits', 'cr-close'], ['leanbean', 'lb-close']]) {
   $(btn).onclick = () => $(d).close();
 }
 // Click on the backdrop closes a dialog.
@@ -70,7 +71,7 @@ export function setupKiosk({ getName }) {
 
 // ------------------------------------------------------------------ archive
 export function setupArchive() {
-  const dlg = $('archive'); const list = $('a-list');
+  const list = $('a-list');
   let oldest = null, loading = false, tab = 'latest';
   const VOTED_KEY = 'wr.helpful';
   const voted = new Set((() => { try { return JSON.parse(localStorage.getItem(VOTED_KEY)) || []; } catch { return []; } })());
@@ -156,6 +157,7 @@ export function setupArchive() {
     list.replaceChildren(); oldest = null; loadMore();
   }
   for (const b of document.querySelectorAll('.a-tabs [data-tab]')) b.onclick = () => setTab(b.dataset.tab);
+  onPane('archive', { show: () => setTab(tab) });
   $('a-more').onclick = loadMore;
   $('a-jump').onsubmit = async (e) => {
     e.preventDefault();
@@ -170,12 +172,14 @@ export function setupArchive() {
   };
   return {
     async open(opts = {}) {
-      openDialog(dlg);
-      setTab(opts.tab || 'latest');
+      const wasOpen = isPaneOpen('archive');
+      if (opts.tab) tab = opts.tab;
+      showPane('archive');           // its show hook loads the list
+      if (wasOpen) setTab(tab);
       if (opts.serial) { $('a-serial').value = opts.serial; $('a-jump').requestSubmit(); }
     },
     live(m) {
-      if (!dlg.open || tab !== 'latest') return;
+      if (!isPaneOpen('archive') || tab !== 'latest') return;
       const existing = document.getElementById(`msg-${m.serial}`);
       if (existing) existing.replaceWith(item(m));
       else if (!list.firstElementChild || Number(list.firstElementChild.dataset.serial) < m.serial) {
@@ -191,9 +195,15 @@ export function setupArchive() {
 }
 
 // ------------------------------------------------------------------ people
-export function setupPeople({ getPeople, isMuted, toggleMute }) {
-  const dlg = $('people');
+export function setupPeople({ getPeople, isMuted, toggleMute, getHistory = () => [] }) {
   function render() {
+    const hist = $('p-history'); hist.replaceChildren();
+    const visits = getHistory();
+    if (!visits.length) hist.append(el('li', { className: 'muted', textContent: 'No one has passed through yet.' }));
+    for (const v of visits) {
+      hist.append(el('li', {}, el('span', { className: 'who', textContent: v.name }),
+        el('span', { className: 'muted', textContent: `arrived ${v.arrived}${v.left ? ` · left ${v.left}` : ' · still waiting'}` })));
+    }
     const ul = $('p-list'); ul.replaceChildren();
     const people = getPeople();
     if (!people.length) { ul.append(el('li', { className: 'muted', textContent: 'Only you, for now.' })); return; }
@@ -203,7 +213,8 @@ export function setupPeople({ getPeople, isMuted, toggleMute }) {
       ul.append(el('li', {}, el('span', { className: 'who', textContent: p.name || 'Someone waiting' }), mute));
     }
   }
-  return { open() { render(); openDialog(dlg); }, refresh() { if (dlg.open) render(); } };
+  onPane('people', { show: render });
+  return { open() { showPane('people'); }, refresh() { if (isPaneOpen('people')) render(); } };
 }
 
 // ------------------------------------------------------------------ sound + display
@@ -214,7 +225,9 @@ export function setupSound(audio, { quality, setQuality, getQuality }) {
   bindRange('s-master', 'master'); bindRange('s-ambience', 'ambience'); bindRange('s-effects', 'effects'); bindRange('s-music', 'music');
   bindCheck('s-muted', 'muted'); bindCheck('s-flaps', 'flaps'); bindCheck('s-voice', 'voice');
   $('s-quality').checked = quality; $('s-quality').onchange = () => setQuality($('s-quality').checked);
-  return { open() { $('s-muted').checked = audio.settings.muted; $('s-quality').checked = getQuality ? getQuality() : $('s-quality').checked; openDialog($('sound')); } };
+  const sync = () => { $('s-muted').checked = audio.settings.muted; $('s-quality').checked = getQuality ? getQuality() : $('s-quality').checked; };
+  onPane('settings', { show: sync });
+  return { open() { showPane('settings'); } };
 }
 
 // ------------------------------------------------------------------ LeanBean

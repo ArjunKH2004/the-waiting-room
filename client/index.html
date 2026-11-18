@@ -86,14 +86,6 @@
       <div><span id="hud-time">--:--</span> · <span id="hud-people" aria-live="polite"></span></div>
       <div id="hud-conn" class="conn" aria-live="polite"></div>
     </div>
-    <nav class="hud-top-right" aria-label="Lounge menu">
-      <button id="btn-archive" title="Browse every message left here (R)"><kbd>R</kbd>Archive</button>
-      <button id="btn-people" title="People in this lounge (P)"><kbd>P</kbd>People</button>
-      <button id="btn-face" title="Change how you look (L)"><kbd>L</kbd>Look</button>
-      <button id="btn-sound" title="Sound settings (M mutes)"><kbd>M</kbd>Sound</button>
-      <button id="btn-help" title="Controls (H)"><kbd>H</kbd>Help</button>
-      <button id="btn-leave" title="Leave the lounge">Leave</button>
-    </nav>
     <div id="crosshair" class="crosshair" hidden aria-hidden="true"></div>
     <div id="prompt" class="prompt" aria-live="polite" hidden></div>
     <div id="caption" class="caption" aria-live="polite" hidden></div>
@@ -153,12 +145,58 @@
     </form>
   </dialog>
 
-  <dialog id="archive" aria-labelledby="a-title">
-    <div class="panel wide">
-      <header>
-        <h2 id="a-title">Messages left here</h2>
-        <button class="close" id="a-close" aria-label="Close">×</button>
+  <!-- Options (Esc): one panel for appearance, settings, people, the archive and help. -->
+  <dialog id="options" class="options" aria-labelledby="o-title">
+    <div class="o-card" tabindex="-1" autofocus>
+      <header class="o-head">
+        <h2 id="o-title">Options</h2>
+        <button type="button" class="o-close" id="o-close" aria-label="Close options (Esc)" title="Close (Esc)">×</button>
       </header>
+      <div class="o-body">
+        <nav class="o-nav" role="tablist" aria-label="Options">
+          <button type="button" role="tab" data-pane="identity">Identity &amp; Appearance</button>
+          <button type="button" role="tab" data-pane="settings">Experience &amp; Settings</button>
+          <button type="button" role="tab" data-pane="people">People</button>
+          <button type="button" role="tab" data-pane="archive">Message Archive</button>
+          <button type="button" role="tab" data-pane="help">Control &amp; Help</button>
+          <div class="o-nav-foot"><button type="button" id="o-leave" class="o-leave">Leave the lounge</button></div>
+        </nav>
+        <div class="o-divider" aria-hidden="true"></div>
+
+        <section class="o-pane o-identity" data-pane="identity" role="tabpanel" hidden>
+          <div class="o-id-left">
+            <label class="o-label" for="o-name">Your name</label>
+            <input id="o-name" maxlength="24" autocomplete="off" spellcheck="false" />
+            <p id="o-name-error" class="error" role="alert"></p>
+            <div class="o-preview-wrap">
+              <canvas id="o-preview" aria-label="Preview of your character"></canvas>
+              <p class="o-hint">Drag to turn</p>
+            </div>
+          </div>
+          <div id="o-ae-options" class="ae-options o-ae-options"></div>
+        </section>
+
+        <section class="o-pane o-settings" data-pane="settings" role="tabpanel" hidden>
+      <label class="check"><input type="checkbox" id="s-muted" /> Mute everything (M)</label>
+      <label class="field">Volume <input type="range" id="s-master" min="0" max="1" step="0.05" /></label>
+      <label class="field">Ambience &amp; aircraft (room tone, wind, jets) <input type="range" id="s-ambience" min="0" max="1" step="0.05" /></label>
+      <label class="field">Chimes &amp; board <input type="range" id="s-effects" min="0" max="1" step="0.05" /></label>
+      <label class="field">Music <input type="range" id="s-music" min="0" max="1" step="0.05" /></label>
+      <label class="check"><input type="checkbox" id="s-flaps" /> Split-flap clicks</label>
+      <label class="check"><input type="checkbox" id="s-voice" /> Spoken announcements</label>
+      <h3>Display</h3>
+      <label class="check"><input type="checkbox" id="s-quality" /> High quality lighting (shadows, glow)</label>
+        </section>
+
+        <section class="o-pane o-people" data-pane="people" role="tabpanel" hidden>
+          <h3>In this lounge now</h3>
+          <p class="muted">Muting hides someone's words from you only.</p>
+          <ul id="p-list" class="people-list"></ul>
+          <h3>Passed through recently</h3>
+          <ul id="p-history" class="people-list history"></ul>
+        </section>
+
+        <section class="o-pane o-archive" data-pane="archive" role="tabpanel" hidden>
       <div class="row a-tabs" role="tablist" aria-label="Order">
         <button type="button" role="tab" data-tab="latest" aria-selected="true">Latest</button>
         <button type="button" role="tab" data-tab="helpful" aria-selected="false">Most helpful</button>
@@ -170,38 +208,12 @@
       </form>
       <ol id="a-list" class="archive-list"></ol>
       <div class="row-center"><button id="a-more" class="ghost">Older messages</button></div>
-    </div>
-  </dialog>
+        </section>
 
-  <dialog id="people" aria-labelledby="p-title">
-    <div class="panel">
-      <header><h2 id="p-title">In this lounge</h2><button class="close" id="p-close" aria-label="Close">×</button></header>
-      <p class="muted">Muting hides someone's words from you only.</p>
-      <ul id="p-list" class="people-list"></ul>
-    </div>
-  </dialog>
-
-  <dialog id="sound" aria-labelledby="s-title">
-    <div class="panel">
-      <header><h2 id="s-title">Sound</h2><button class="close" id="s-close" aria-label="Close">×</button></header>
-      <label class="check"><input type="checkbox" id="s-muted" /> Mute everything (M)</label>
-      <label class="field">Volume <input type="range" id="s-master" min="0" max="1" step="0.05" /></label>
-      <label class="field">Ambience &amp; aircraft (room tone, wind, jets) <input type="range" id="s-ambience" min="0" max="1" step="0.05" /></label>
-      <label class="field">Chimes &amp; board <input type="range" id="s-effects" min="0" max="1" step="0.05" /></label>
-      <label class="field">Music <input type="range" id="s-music" min="0" max="1" step="0.05" /></label>
-      <label class="check"><input type="checkbox" id="s-flaps" /> Split-flap clicks</label>
-      <label class="check"><input type="checkbox" id="s-voice" /> Spoken announcements</label>
-      <h3>Display</h3>
-      <label class="check"><input type="checkbox" id="s-quality" /> High quality lighting (shadows, glow)</label>
-    </div>
-  </dialog>
-
-  <dialog id="help" aria-labelledby="h-title">
-    <div class="panel">
-      <header><h2 id="h-title">Getting around</h2><button class="close" id="h-close" aria-label="Close">×</button></header>
+        <section class="o-pane o-help" data-pane="help" role="tabpanel" hidden>
       <dl class="keys">
         <dt>Click</dt><dd>Capture the mouse - then just move it to look around</dd>
-        <dt>Esc</dt><dd>Show the mouse pointer (to use buttons). The camera keeps following it; any key or click hides it again</dd>
+        <dt>Esc</dt><dd>Open / close these options (the game waits behind them). At the piano, Esc gets up</dd>
         <dt>W A S D / arrows</dt><dd>Walk (relative to where you look)</dd>
         <dt>Hold Shift</dt><dd>Run</dd>
         <dt>Space</dt><dd>Jump</dd>
@@ -211,17 +223,19 @@
         <dt>C</dt><dd>Speech bubble: what you type appears above your head as you type it (52 characters). Enter finishes (it fades after a few seconds), Esc erases it</dd>
         <dt>Enter</dt><dd>Talk in the chat box</dd>
         <dt>1 – 5</dt><dd>Wave, nod, shrug, sigh, dance</dd>
-        <dt>R</dt><dd>Read the message archive</dd>
+        <dt>R</dt><dd>Options: Message Archive</dd>
         <dt>E at the counter</dt><dd>Talk to LeanBean: a coffee, or ask for a song / pause the music (for the whole lounge)</dd>
         <dt>E at the piano</dt><dd>Sit and play - everyone nearby hears it. White keys Q–P and Z–/, black keys 2 3 5 6 7 9 0 and S D F H J L ; ' (I is middle C). Space is the sustain pedal, Esc gets up</dd>
-        <dt>P</dt><dd>People in this lounge</dd>
-        <dt>L</dt><dd>Change how you look</dd>
-        <dt>M</dt><dd>Mute / unmute (Sound button for settings)</dd>
-        <dt>H</dt><dd>This help</dd>
+        <dt>P</dt><dd>Options: People</dd>
+        <dt>L</dt><dd>Options: Identity &amp; Appearance</dd>
+        <dt>M</dt><dd>Mute / unmute (volumes in Options: Experience &amp; Settings)</dd>
+        <dt>H</dt><dd>Options: Control &amp; Help (this page)</dd>
         <dt>Ctrl + \</dt><dd>Hide / show the on-screen interface (Cmd + \ on a Mac)</dd>
       </dl>
       <p class="muted">There is nothing you need to do here. Stay as long as you like.</p>
       <p><button type="button" class="link" data-open="credits">Credits</button></p>
+        </section>
+      </div>
     </div>
   </dialog>
 
