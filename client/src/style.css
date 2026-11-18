@@ -242,7 +242,7 @@ dialog.options::backdrop { background: rgba(8, 9, 11, 0.28); backdrop-filter: bl
   background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); color: #fff; }
 .o-close:hover { background: rgba(255, 255, 255, 0.14); }
 .o-body { flex: 1; min-height: 0; display: flex; }
-.o-nav { flex: 0 0 351px; display: flex; flex-direction: column; gap: 34px; }
+.o-nav { flex: 0 0 351px; display: flex; flex-direction: column; gap: clamp(8px, 3.4vh, 34px); }
 .o-nav [role="tab"] { all: unset; box-sizing: border-box; height: 55px; padding: 0 11px; display: flex; align-items: center; cursor: pointer;
   font-size: 22px; color: #fff; border-bottom: 5px solid rgba(255, 255, 255, 0.1); font-stretch: inherit; font-family: inherit; }
 .o-nav [role="tab"]:hover { background: rgba(255, 255, 255, 0.05); }
@@ -257,7 +257,7 @@ dialog.options::backdrop { background: rgba(8, 9, 11, 0.28); backdrop-filter: bl
 .o-pane h3:first-child { margin-top: 0.2em; }
 
 /* Experience & Settings */
-.o-settings { max-width: 560px; }
+.o-settings > * { max-width: 560px; }
 .o-settings .check { font-size: 18px; color: #fff; }
 .o-settings .field { font-size: 16px; }
 .o-settings input[type="range"] { width: 100%; margin-top: 0.5em; }
@@ -268,13 +268,13 @@ dialog.options::backdrop { background: rgba(8, 9, 11, 0.28); backdrop-filter: bl
 .o-help .keys dd { margin: 0; font-size: 17px; color: #fff; line-height: 1.45; }
 
 /* Message Archive */
-.o-archive { max-width: 860px; }
+.o-archive .a-tabs, .o-archive #a-jump { max-width: none; }
 .o-archive .a-tabs button { font-size: 18px; padding: 0.35em 1em; }
 .o-archive .a-tabs button[aria-selected="true"] { background: #ece6da; color: #16181b; }
 .o-archive .a-body { font-size: 19px; color: #fff; }
 
 /* People */
-.o-people { max-width: 640px; }
+.o-people > * { max-width: 680px; }
 .o-people .people-list li { font-size: 17px; }
 .o-people .people-list .who { flex: 1; }
 .o-people .history li { justify-content: space-between; }
@@ -303,3 +303,12 @@ body.options-open #hud { visibility: hidden; }
   .o-preview-wrap { min-height: 300px; }
 }
 .o-card:focus { outline: none; }
+
+/* Credits tab */
+.o-credits .creator { margin: 4px 0 18px; }
+.o-credits .credits { display: grid; grid-template-columns: max-content minmax(0, 40em); gap: 10px 26px; margin: 0; }
+.o-credits .credits dt { color: var(--accent); font-size: 13px; margin: 0; padding-top: 3px; }
+.o-credits .credits dd { margin: 0; font-size: 16px; color: #fff; line-height: 1.45; }
+.o-credits .credits a { color: #fff; }
+.o-credits .creator { text-align: left; }
+.o-credits .creator-links { justify-content: flex-start; }

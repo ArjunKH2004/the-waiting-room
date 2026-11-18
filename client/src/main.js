@@ -121,6 +121,8 @@ async function boot() {
   $('intro-return').onclick = () => enter();
   for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => { document.exitPointerLock?.(); openDialog($(b.dataset.open)); };
   $('cr-close').onclick = () => $('credits').close();
+  // The goodbye screen's Credits window shows the same text as the Credits tab in Options.
+  $('cr-body').replaceChildren(...[...document.querySelector('.o-credits').children].map((n) => n.cloneNode(true)));
   $('o-leave').onclick = () => {
     closeOptions();
     app.leave(); hud.hide();

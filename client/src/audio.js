@@ -399,33 +399,27 @@ export class AudioEngine {
   }
 
   /** Split-flap clicks. */
+  /** Split-flap boards turning: each landed flap is a small "clack" (a wooden body plus a
+   *  crisp tick). Audible across the lounge, louder up close. */
   flaps(count, distance = 8) {
-    if (!this.ctx || !count || !this.settings.flaps) return;
-
-    const now = this.ctx.currentTime;
-    const n = Math.min(4, Math.ceil(Math.sqrt(count)));
-    const att = 1 / (1 + distance / 6);
-
-    for (let i = 0; i < n; i++) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.white;
-
-      const f = this.ctx.createBiquadFilter();
-      f.type = 'bandpass';
-      f.frequency.value = 2200 + Math.random() * 2500;
-      f.Q.value = 3;
-
-      const g = this.ctx.createGain();
-      const t0 = now + Math.random() * 0.03;
-
+    if (!this.ctx || !count || !this.settings.flaps || this.settings.muted || !this.white) return;
+    const ctx = this.ctx, now = ctx.currentTime;
+    const n = Math.min(6, Math.ceil(Math.sqrt(count)));
+    const att = Math.max(0.3, 1 / (1 + distance / 12));
+    const burst = (t0, f, q, vol, len) => {
+      const src = ctx.createBufferSource(); src.buffer = this.white;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
+      const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(0.22 * att, t0 + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.03);
-
-      src.connect(f).connect(g).connect(this.fxBus);
-
-      src.start(t0, Math.random());
-      src.stop(t0 + 0.05);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.0015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      src.connect(bp).connect(g).connect(this.fxBus);
+      src.start(t0, Math.random() * 1.5); src.stop(t0 + len + 0.01);
+    };
+    for (let i = 0; i < n; i++) {
+      const t0 = now + 0.005 + Math.random() * 0.05;
+      burst(t0, 900 + Math.random() * 600, 4, 0.55 * att, 0.028);          // the flap hitting its stop
+      burst(t0 + 0.002, 3200 + Math.random() * 1800, 2.5, 0.3 * att, 0.012); // crisp edge tick
     }
   }
 
