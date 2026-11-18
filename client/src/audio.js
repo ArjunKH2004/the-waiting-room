@@ -874,6 +874,11 @@ export class AudioEngine {
         tone(240, 560, 0, 0.16, { vol: 0.2 }); noise(0, 0.08, { f0: 900, vol: 0.08 }); break;
       case 'land':   // soft thump on terrazzo
         noise(0, 0.09, { f0: 380, f1: 160, vol: 0.32, attack: 0.003 }); tone(110, 70, 0, 0.09, { vol: 0.16, attack: 0.003 }); break;
+      case 'dice':   // a die rattling and landing on wood
+        for (let k = 0; k < 6; k++) noise(k * 0.045 + Math.random() * 0.02, 0.03, { type: 'bandpass', f0: 1800 + Math.random() * 1400, q: 3, vol: 0.32 - k * 0.03, attack: 0.002 });
+        tone(320, 260, 0.3, 0.06, { vol: 0.12, attack: 0.002 }); break;
+      case 'piece':  // a wooden piece set down on the board
+        noise(0, 0.05, { type: 'bandpass', f0: 1100, q: 2.5, vol: 0.35, attack: 0.002 }); tone(520, 440, 0, 0.06, { vol: 0.14, attack: 0.002 }); break;
       case 'sit':    // cushion "fwump"
         noise(0, 0.22, { f0: 500, f1: 180, vol: 0.28, attack: 0.008 }); break;
       case 'stand':  // a lighter shuffle up

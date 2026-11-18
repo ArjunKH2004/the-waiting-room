@@ -5,6 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildLounge } from './scene/lounge.js';
+import { createGamePanel } from './ui/gamePanel.js';
 import { buildExterior } from './scene/exterior.js';
 import { buildDayCycle } from './scene/daycycle.js';
 import { buildAircraft } from './scene/aircraft.js';
@@ -14,7 +15,7 @@ import { buildChristmasTree, buildSnow } from './scene/festive.js';
 import { createLeanBean } from './npc.js';
 import { MUSIC, musicPosition, trackAt } from '../../shared/music.js';
 import { api } from './api.js';
-import { ROOM, SEATS, POINTS, PIANO } from '../../shared/config.js';
+import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES } from '../../shared/config.js';
 
 // Piano keys (physical key positions, so it works on any keyboard layout), one continuous
 // keyboard from C3 to A#5: white keys Q W E R T Y U I O P Z X C V B N M , . /
@@ -38,7 +39,9 @@ const COFFEE_SPOT = { x: 15, z: -8.4 };
 // so everyone starts with it on; unticking it is remembered again from now on.)
 const QUALITY_KEY = 'wr.quality.v2';
 
-const seatLabel = (seat) => (seat.piano ? 'Play the piano' : seat.stool ? 'Sit at the counter' : 'Sit down');
+/** How high a seat's cushion is (stools are tall; armchairs a little higher than benches). */
+const seatHeight = (seat) => (!seat ? 0.45 : seat.h ?? (seat.stool ? 0.75 : Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45));
+const seatLabel = (seat) => (seat.piano ? 'Play the piano' : seat.game ? `Sit down to play ${seat.game}` : seat.stool ? 'Sit at the counter' : 'Sit down');
 
 export class App {
   constructor({ canvas, net, audio, clock, hud, timeZone = 'Asia/Kolkata' }) {
@@ -107,6 +110,13 @@ export class App {
     this.board = buildMessageBoard(this.lounge.group, this.lounge.boards.message);
     this.lists = buildMessageLists(this.lounge.group, this.lounge.boards);
     this.colliders = this.lounge.colliders;
+    this.games = this.lounge.games;
+    this.seatList = SEATS; // for debugging from the console
+    this.gamePanel = createGamePanel({
+      send: (m) => this.net.send({ t: 'game', ...m }),
+      onLeave: () => this.net.send({ t: 'stand' }),
+      names: (g) => this.gameNames(g),
+    });
     this.tree = buildChristmasTree(this.lounge.group, this.colliders);
     this.snow = buildSnow(this.scene);
     this.audio.musicResync = () => { this.musicT = 0; };
@@ -186,6 +196,7 @@ export class App {
     // options - or at the piano, get up. Our own releases (chat, dialogs) are excluded by typing().
     document.addEventListener('pointerlockchange', () => {
       if (locked() || typing() || document.hidden || performance.now() - (this.blurAt || 0) < 500) return;
+      if (this.atGame()) return; // at a game table the mouse is free for the board
       if (this.atPiano()) this.net.send({ t: 'stand' });
       else this.hud.openOptions();
     });
@@ -253,6 +264,15 @@ export class App {
     const p = hit.point, s = this.self;
     let o = hit.object; while (o && !o.userData.interact) o = o.parent;
     if (o?.userData.interact === 'talk') return { kind: 'talk', label: 'Talk to LeanBean (coffee, music)', point: p };
+    if (o?.userData.interact?.startsWith('game:')) {
+      const game = o.userData.interact.slice(5);
+      const mine = s.seat != null && SEATS[s.seat]?.game === game;
+      if (mine) return { kind: 'stand', label: 'Leave the table' };
+      const free = SEATS.filter((x) => x.game === game && !(this.seatsTaken.has(x.id) && this.seatsTaken.get(x.id) !== this.selfId))
+        .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+      if (!free) return { kind: 'sit', seat: SEATS.find((x) => x.game === game), taken: true, label: 'The table is full', point: p };
+      return { kind: 'sit', seat: free, taken: false, label: seatLabel(free), point: p };
+    }
     if (o?.userData.interact === 'piano') {
       if (s.seat === PIANO_SEAT.id) return { kind: 'stand', label: 'Stop playing' };
       const taken = this.seatsTaken.has(PIANO_SEAT.id) && this.seatsTaken.get(PIANO_SEAT.id) !== this.selfId;
@@ -280,7 +300,7 @@ export class App {
     switch (t.kind) {
       case 'stand': this.net.send({ t: 'stand' }); return true;
       case 'sit': {
-        if (t.taken) { this.hud.notice(t.seat.piano ? 'Someone is playing the piano.' : 'Someone is already sitting there.'); return true; }
+        if (t.taken) { this.hud.notice(t.seat.piano ? 'Someone is playing the piano.' : t.seat.game ? 'The table is full right now.' : 'Someone is already sitting there.'); return true; }
         if (s.seat != null) this.net.send({ t: 'stand' });
         const seat = t.seat, front = seat.out || { x: seat.x + Math.sin(seat.yaw) * 0.75, z: seat.z + Math.cos(seat.yaw) * 0.75 };
         if (Math.hypot(front.x - s.x, front.z - s.z) < 1.0) this.net.send({ t: 'sit', seat: seat.id });
@@ -366,6 +386,7 @@ export class App {
     const on = (t, f) => n.addEventListener(t, (e) => f(e.detail));
     on('welcome', (m) => {
       this.selfId = m.id;
+      if (m.games) for (const [g, st] of Object.entries(m.games)) { this.games.setState(g, st); this.gamePanel.update(g, st); }
       const keep = new Set(m.players.map((p) => p.id));
       for (const id of [...this.players.keys()]) if (!keep.has(id)) this.removePlayer(id);
       this.seatsTaken.clear();
@@ -421,15 +442,32 @@ export class App {
           this.cam.yaw = SEATS[m.seat].yaw + Math.PI; this.cam.pitch = 0.6; this.cam.dist = Math.min(this.cam.dist, 2.8);
         }
         if (was && !now) { this.releasePiano(); this.hud.pianoPanel(false); }
+        const gs = m.seat != null ? SEATS[m.seat] : null;
+        if (gs?.game) {
+          this.input.keys.clear();
+          document.exitPointerLock?.(); // free the mouse to play on the board
+          this.cam.yaw = gs.yaw + Math.PI; this.cam.pitch = 0.75; this.cam.dist = Math.min(this.cam.dist, 2.6);
+          this.gamePanel.show(gs.game, gs.side, this.games.state(gs.game));
+        } else if (this.gamePanel.open) this.gamePanel.hide();
         if (m.seat == null && m.x != null) { this.self.x = m.x; this.self.z = m.z; }
         return;
       }
       const p = this.players.get(m.id); if (!p) return;
       if (p.seat != null && SEATS[p.seat]?.piano && m.seat !== p.seat) { this.audio.pianoAllOff(m.id); this.lounge.piano.releaseAll(); }
+      if (this.gamePanel.open) setTimeout(() => this.gamePanel.refresh(), 0);
       if ((m.seat != null) !== (p.seat != null)) { const at = m.seat != null ? SEATS[m.seat] : p; this.audio.sfx(m.seat != null ? 'sit' : 'stand', this.heard(at.x, at.z)); }
       p.seat = m.seat;
       if (m.seat != null) { const s = SEATS[m.seat]; p.tx = p.x = s.x; p.tz = p.z = s.z; p.tr = s.yaw; }
       else if (m.x != null) { p.tx = m.x; p.tz = m.z; }
+    });
+    on('game', (m) => {
+      const before = this.games.state(m.g);
+      this.games.setState(m.g, m.s);
+      this.gamePanel.update(m.g, m.s);
+      const t = GAME_TABLES[m.g], at = this.heard(t.x, t.z);
+      const moved = m.g === 'chess' ? JSON.stringify(m.s.last) !== JSON.stringify(before.last) : JSON.stringify(m.s.tokens) !== JSON.stringify(before.tokens);
+      if (m.g === 'ludo' && m.s.rollNo !== before.rollNo) this.audio.sfx('dice', at);
+      else if (moved && m.s.last) this.audio.sfx('piece', at);
     });
     on('seat-taken', (m) => this.hud.notice(SEATS[m.seat]?.piano ? 'Someone is playing the piano.' : 'Someone is already sitting there.'));
     on('note', (m) => {
@@ -563,7 +601,7 @@ export class App {
 
   interactionTarget() {
     const s = this.self; if (!s) return null;
-    if (s.seat != null) return { kind: 'stand', label: SEATS[s.seat]?.piano ? 'Stop playing' : 'Stand up' };
+    if (s.seat != null) return { kind: 'stand', label: SEATS[s.seat]?.piano ? 'Stop playing' : SEATS[s.seat]?.game ? 'Leave the table' : 'Stand up' };
     const d = (p) => Math.hypot(p.x - s.x, p.z - s.z);
     if (d({ x: POINTS.kiosk.x, z: POINTS.kiosk.z + 0.8 }) < 1.6) return { kind: 'kiosk', label: 'Leave a message' };
     if (d(COFFEE_SPOT) < 2.4) return { kind: 'talk', label: 'Talk to LeanBean (coffee, music)' };
@@ -580,6 +618,13 @@ export class App {
     return null;
   }
   // ------------------------------------------------------------ piano
+  atGame() { const s = this.self; return !!(s && s.seat != null && SEATS[s.seat]?.game); }
+  /** side -> name of who sits at that game's chairs. */
+  gameNames(game) {
+    const out = {};
+    for (const [sid, pid] of this.seatsTaken) { const st = SEATS[sid]; if (st?.game !== game) continue; out[st.side] = pid === this.selfId ? `${this.selfName || 'You'} (you)` : this.players.get(pid)?.name || 'Someone'; }
+    return out;
+  }
   atPiano() { const s = this.self; return !!(s && s.seat != null && SEATS[s.seat]?.piano); }
 
   /** Keys while seated at the piano: notes, Space = sustain pedal, Esc/Backspace = get up. */
@@ -809,7 +854,7 @@ export class App {
       s.avatar.root.position.set(s.x, 0, s.z);
       s.avatar.root.rotation.y = s.ry;
       const sAir = s.avatar.body.jumping;
-      s.avatar.update(dt, { speed: s.speed, sitting: !!seat, piano: !!seat?.piano, seatHeight: seat?.stool ? 0.75 : (seat && Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45) });
+      s.avatar.update(dt, { speed: s.speed, sitting: !!seat, piano: !!seat?.piano, seatHeight: seatHeight(seat) });
       if (sAir && !s.avatar.body.jumping) this.audio.sfx('land');
       this.sendState(performance.now());
       // While the mouse is captured, the crosshair picks the target (a few times a second).
@@ -834,7 +879,7 @@ export class App {
       p.avatar.root.position.set(p.x, 0, p.z);
       p.avatar.root.rotation.y = p.ry;
       const pAir = p.avatar.body.jumping;
-      p.avatar.update(dt, { speed: seat ? 0 : p.speed, sitting: !!seat, piano: !!seat?.piano, seatHeight: seat?.stool ? 0.75 : (seat && Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45) });
+      p.avatar.update(dt, { speed: seat ? 0 : p.speed, sitting: !!seat, piano: !!seat?.piano, seatHeight: seatHeight(seat) });
       if (pAir && !p.avatar.body.jumping) this.audio.sfx('land', this.heard(p.x, p.z));
     }
 

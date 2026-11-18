@@ -8,6 +8,8 @@ import { cleanText, holdReason } from './messages.js';
 import { RateLimiter } from './ratelimit.js';
 import { validateLook } from '../shared/avatar.js';
 import { MUSIC, musicPosition } from '../shared/music.js';
+import { newChess, chessMove } from '../shared/chess.js';
+import { newLudo, ludoStart, ludoRoll, ludoMove, ludoLeave } from '../shared/ludo.js';
 
 const GRACE_MS = 12_000;          // keep a dropped visitor in place this long
 const TICK_MS = 100;              // state broadcast rate
@@ -17,7 +19,7 @@ const ANIMS = new Set(['idle', 'walk', 'sit']);
 let nextId = 1;
 
 class Lounge {
-  constructor(id) { this.id = id; this.players = new Map(); this.seats = new Map(); this.music = null; }
+  constructor(id) { this.id = id; this.players = new Map(); this.seats = new Map(); this.music = null; this.games = { chess: newChess(), ludo: newLudo() }; }
   get size() { return this.players.size; }
   send(msg, exceptId) {
     const data = JSON.stringify(msg);
@@ -39,6 +41,7 @@ export class World {
     this.emoteLimiter = new RateLimiter({ windowMs: 3_000, max: 6 });
     this.musicLimiter = new RateLimiter({ windowMs: 10_000, max: 1 });
     this.typingLimiter = new RateLimiter({ windowMs: 2_000, max: 24 });
+    this.gameLimiter = new RateLimiter({ windowMs: 2_000, max: 16 });
     this.noteLimiter = new RateLimiter({ windowMs: 2_000, max: 90 }); // key down + key up, fast playing
     this.timer = null; this.sweeper = null;
   }
@@ -49,7 +52,7 @@ export class World {
     if (this.timer) return;
     this.timer = setInterval(() => this.tick(), TICK_MS);
     this.sweeper = setInterval(() => {
-      this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep(); this.typingLimiter.sweep(); this.noteLimiter.sweep();
+      this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep(); this.typingLimiter.sweep(); this.gameLimiter.sweep(); this.noteLimiter.sweep();
       // Drop connections that have gone silent (clients ping every 15 s).
       const now = Date.now();
       for (const l of this.lounges) for (const p of l.players.values()) {
@@ -115,6 +118,7 @@ export class World {
       counts: this.counts(),
       visits: this.publicVisits(),
       music: lounge.music,
+      games: lounge.games,
     }));
     this.broadcastCounts();
     return p;
@@ -133,7 +137,7 @@ export class World {
     if (p.graceTimer) clearTimeout(p.graceTimer);
     if (p.visitId) this.db.endVisit(p.visitId).then(() => this.refreshVisits()).catch((e) => this.log.error?.(e));
     const lounge = p.lounge;
-    if (p.seat != null) lounge.seats.delete(p.seat);
+    if (p.seat != null) { const was = p.seat; lounge.seats.delete(was); this.leftGameSeat(lounge, was); }
     lounge.players.delete(p.id);
     if (this.byVisitor.get(p.visitorHash) === p) this.byVisitor.delete(p.visitorHash);
     lounge.send({ t: 'leave', id: p.id });
@@ -174,6 +178,7 @@ export class World {
       case 'chat': return this.onChat(p, msg);
       case 'typing': return this.onTyping(p, msg);
       case 'note': return this.onNote(p, msg);
+      case 'game': return this.onGame(p, msg);
       case 'cup': return this.onCup(p, msg);
       case 'profile': return this.onProfile(p, msg);
       case 'music': return this.onMusic(p, msg);
@@ -220,6 +225,7 @@ export class World {
     const s = SEATS[p.seat];
     p.lounge.seats.delete(p.seat);
     p.seat = null; p.anim = 'idle';
+    this.leftGameSeat(p.lounge, s.id);
     // Step out in front of the seat (or to its own way out, like the piano bench).
     const out = s.out || { x: s.x + Math.sin(s.yaw) * 0.8, z: s.z + Math.cos(s.yaw) * 0.8 };
     p.x = Math.min(ROOM.maxX, Math.max(ROOM.minX, out.x));
@@ -260,6 +266,41 @@ export class World {
     if (!Number.isInteger(n) || n < PIANO.low || n > PIANO.high) return;
     if (this.noteLimiter.take(p.visitorHash)) return;
     p.lounge.send({ t: 'note', id: p.id, n, on: on ? 1 : 0 }, p.id);
+  }
+
+  // ---------------------------------------------- board games
+  /** Moves at the chess / ludo tables. Only players seated at that table act, and only
+   *  on their own turn; the server checks every move and broadcasts the new state. */
+  onGame(p, { g, a, from, to, promo, i }) {
+    const seat = p.seat != null ? SEATS[p.seat] : null;
+    if (!seat || seat.game !== g) return;
+    if (this.gameLimiter.take(p.visitorHash)) return;
+    const L = p.lounge, st = L.games[g];
+    let next = null;
+    if (g === 'chess') {
+      const colour = seat.side === 0 ? 'w' : 'b';
+      if (a === 'move' && st.turn === colour && Number.isInteger(from) && Number.isInteger(to)) next = chessMove(st, { from, to, promo: typeof promo === 'string' ? promo.toUpperCase() : undefined });
+      else if (a === 'new') next = newChess();
+    } else if (g === 'ludo') {
+      if (a === 'start' && st.status !== 'play') next = ludoStart(this.gameSides(L, 'ludo'));
+      else if (a === 'roll' && st.turn === seat.side) next = ludoRoll(st);
+      else if (a === 'move' && st.turn === seat.side && Number.isInteger(i)) next = ludoMove(st, i);
+    }
+    if (!next) return;
+    L.games[g] = next;
+    L.send({ t: 'game', g, s: next, by: p.id });
+  }
+
+  gameSides(L, game) { return [...L.seats.keys()].map((id) => SEATS[id]).filter((s) => s?.game === game).map((s) => s.side); }
+
+  /** Someone left a game chair: an empty chess table resets; ludo drops their colour. */
+  leftGameSeat(L, seatId) {
+    const seat = SEATS[seatId]; if (!seat?.game) return;
+    const g = seat.game, sides = this.gameSides(L, g);
+    let next = null;
+    if (!sides.length) next = g === 'chess' ? newChess() : newLudo();
+    else if (g === 'ludo' && !sides.includes(seat.side)) next = ludoLeave(L.games.ludo, seat.side);
+    if (next && next !== L.games[g]) { L.games[g] = next; L.send({ t: 'game', g, s: next }); }
   }
 
   /** A visitor asks LeanBean for a song: everyone in the lounge switches to it. */

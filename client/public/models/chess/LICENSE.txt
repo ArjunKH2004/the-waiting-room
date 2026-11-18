@@ -1,0 +1,5 @@
+chess_set.glb: the six pieces (Pawn, Rook, Knight, Bishop, Queen, King) from
+"Chess pieces" by Clint Bellanger on OpenGameArt, combined into one file
+(origins moved to the centre of each base; no other changes):
+https://opengameart.org/content/chess-pieces-0
+License: CC0 1.0 Universal (public domain).

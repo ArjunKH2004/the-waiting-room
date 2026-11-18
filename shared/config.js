@@ -37,6 +37,12 @@ export const APRON = {
 // Playable from the bench: notes C3 (MIDI 48) to A#5 (82).
 export const PIANO = { x: 15.3, z: 1.1, benchGap: 0.95, low: 48, high: 82 };
 
+// Board games on the left-hand carpet: a chess table for two and a ludo table for four.
+export const GAME_TABLES = {
+  chess: { x: -6.05, z: -0.55, seats: 2, size: 0.9 },
+  ludo: { x: -6.05, z: 2.65, seats: 4, size: 1.05 },
+};
+
 // Seats. Each seat: position of the seat surface centre and facing yaw (rotation.y).
 // yaw 0 faces +z (towards the windows), Math.PI faces the back wall.
 function buildSeats() {
@@ -60,6 +66,14 @@ function buildSeats() {
   // The piano bench, facing the keys (+x). You get on and off from behind it (out).
   const bx = +(PIANO.x - PIANO.benchGap).toFixed(2);
   seats.push({ id: seats.length, x: bx, z: PIANO.z, yaw: Math.PI / 2, piano: true, out: { x: +(bx - 0.9).toFixed(2), z: PIANO.z } });
+  // Board-game chairs (seat.game / seat.side), facing their table; you get up behind the chair.
+  const chair = (game, side, dx, dz) => {
+    const t = GAME_TABLES[game], x = +(t.x + dx).toFixed(2), z = +(t.z + dz).toFixed(2);
+    const yaw = Math.atan2(-dx, -dz), n = Math.hypot(dx, dz);
+    seats.push({ id: seats.length, x, z, yaw, game, side, h: 0.47, out: { x: +(x + (dx / n) * 0.75).toFixed(2), z: +(z + (dz / n) * 0.75).toFixed(2) } });
+  };
+  chair('chess', 0, -0.8, 0); chair('chess', 1, 0.8, 0);                                // white, black
+  chair('ludo', 0, 0, -0.85); chair('ludo', 1, 0.85, 0); chair('ludo', 2, 0, 0.85); chair('ludo', 3, -0.85, 0); // red, green, yellow, blue
   return seats;
 }
 export const SEATS = buildSeats();

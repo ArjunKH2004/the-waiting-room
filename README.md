@@ -139,6 +139,13 @@ close, greet them, and brew a coffee when asked. LeanBean is not a visitor: they
 are never counted or shown on the people boards. They speak in a babbling, Animal Crossing-style voice, synthesised
 letter by letter, heard only near the counter. Everyone, LeanBean included, wears a nametag.
 
+**Board games.** On the left-hand carpet there is a chess table for two and a ludo table for four. Sit down
+(E) to play: a board appears where you click your moves, and the same game is drawn on the table top for anyone
+walking past. The server keeps each lounge's games and checks every move (full chess rules, including castling,
+en passant, promotion, check and checkmate; classic ludo for 2-4 players: a 6 to come out, captures, safe squares,
+exact roll home). An empty chess table resets; a ludo player who leaves drops out of the game. Chess pieces:
+"Chess pieces" by Clint Bellanger (CC0).
+
 **The piano** stands on the carpet by the coffee corner. Press E at it to sit and play: white keys Q–P and Z–/,
 black keys 2 3 5 6 7 9 0 and S D F H J L ; ' (C3 to A#5, I is middle C), Space for the sustain pedal, Esc to get up.
 The notes are synthesised in the browser and relayed live (`note` messages, only from whoever is on the bench, not
