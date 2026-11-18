@@ -31,6 +31,26 @@ function textSprite(text, { size = 34, bg = 'rgba(20,22,25,0.72)', fg = '#f1ece2
   return s;
 }
 
+// Soft ground shadow under every character: very light, stretched away from the sun and
+// following it through the day; a small faint round one at night (under the ceiling lights).
+// Much cheaper than real shadow-mapped characters, which cost a full extra draw of every
+// body part. The app updates GROUND_SHADOW from the sun each frame.
+export const GROUND_SHADOW = { dx: 0, dz: 1, stretch: 0 };
+const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+export const blobMat = new THREE.MeshBasicMaterial({
+  color: 0x000000, transparent: true, opacity: 0.16, depthWrite: false,
+  polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  map: (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.55, 'rgba(255,255,255,0.55)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })(),
+});
+// The gradient lives in the alpha: use the texture as an alpha map on a black material.
+blobMat.alphaMap = blobMat.map; blobMat.map = null;
+
 export class Avatar {
   constructor({ name = '', isSelf = false, look = DEFAULT_LOOK, role = '' } = {}) {
     this.role = role;
@@ -40,6 +60,9 @@ export class Avatar {
     this.cup = new THREE.Mesh(cupGeo, cupMat); this.cup.castShadow = true; this.cup.visible = false;
     const sl = new THREE.Mesh(sleeveGeo, sleeveMat); this.cup.add(sl);
     this.label = null; this.bubble = null; this.bubbleT = 0;
+    this.shadow = new THREE.Mesh(blobGeo, blobMat);
+    this.shadow.position.y = 0.022; this.shadow.renderOrder = 1; this.shadow.raycast = () => {};
+    this.root.add(this.shadow);
     this.build();
     this.setName(name);
   }
@@ -49,6 +72,9 @@ export class Avatar {
     this.body = new BlockyBody(this.look);
     this.root.add(this.body.group);
     this.body.cupAnchor.add(this.cup);
+    // Characters don't cast real-time shadows (see GROUND_SHADOW); they still receive them.
+    this.body.group.traverse((o) => { o.castShadow = false; });
+    this.cup.castShadow = false;
     this.body.holdingCup = this.cup.visible;
     this.face = this.body.faceMarker;
     if (this.label) this.label.position.y = this.body.topY + 0.22;
@@ -106,6 +132,14 @@ export class Avatar {
 
   update(dt, state = {}) {
     this.body.update(dt, state);
+    // Ground shadow: centred a little towards where the sun throws it, shrinking in a jump.
+    const S = GROUND_SHADOW, ry = this.root.rotation.y, sh = this.shadow;
+    const k = 1 / (1 + (this.body.jumpY || 0) * 2.2);
+    const off = S.stretch * 0.5 * k, wx = S.dx * off, wz = S.dz * off;
+    sh.position.x = wx * Math.cos(ry) - wz * Math.sin(ry);
+    sh.position.z = wx * Math.sin(ry) + wz * Math.cos(ry);
+    sh.rotation.y = Math.atan2(S.dx, S.dz) - ry;
+    sh.scale.set(0.62 * k, 1, (0.62 + S.stretch) * k);
     // Keep the nametag and speech bubble just above the head, wherever the head is.
     const top = this.body.headTop();
     if (this.label) this.label.position.y = top + 0.3;
