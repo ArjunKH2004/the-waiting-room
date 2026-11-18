@@ -2,9 +2,13 @@
 // coffee corner, signage. Everything is procedural so it loads instantly;
 // see docs/ASSETS.md for replacing pieces with GLB models.
 import * as THREE from 'three';
+import { uiFont } from '../fonts.js';
+import { buildPiano } from './piano.js';
 import { SEATS, ROOM, POINTS } from '../../../shared/config.js';
 import { terrazzo, carpet, woodPanels, canvasTexture } from './textures.js';
 import { dotMatrixSign } from './dotMatrix.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { assetUrl } from '../api.js';
 
 const W = ROOM.halfWidth;          // half width (x)
 const BACK = ROOM.backZ;           // back wall z
@@ -20,7 +24,7 @@ export function buildLounge() {
 
   // ---------------------------------------------------------- materials
   const M = {
-    floor: new THREE.MeshStandardMaterial({ map: terrazzo(), roughness: 0.35, metalness: 0.0 }),
+    floor: new THREE.MeshStandardMaterial({ map: terrazzo(), roughness: 0.55, metalness: 0.0 }), // matte enough that low moon/sun light doesn't streak
     carpet: new THREE.MeshStandardMaterial({ map: carpet(), roughness: 1 }),
     wall: new THREE.MeshStandardMaterial({ color: 0xe6e1d8, roughness: 0.9 }),
     wood: new THREE.MeshStandardMaterial({ map: woodPanels(), roughness: 0.7 }),
@@ -57,16 +61,20 @@ export function buildLounge() {
   // Light strips across the ceiling.
   for (let x = -16; x <= 16; x += 4) box(0.32, 0.04, depth - 3, M.lightStrip, x, H - 0.03, midZ - 0.5, { cast: false });
 
+  // Walls reach 1 m below the floor: at a low sun/moon, a shadow-mapped wall's shadow
+  // "lifts off" right at its base, leaving a thin strip of light along the floor.
+  // Carrying the wall on under the floor closes that gap. (Nothing below y=0 is visible.)
+  const SUB = 1;
   // Back wall with wood feature behind the message board.
-  box(W * 2, H, 0.3, M.wall, 0, H / 2, BACK - 0.15);
+  box(W * 2, H + SUB, 0.3, M.wall, 0, (H - SUB) / 2, BACK - 0.15);
   const woodWall = new THREE.Mesh(new THREE.PlaneGeometry(14, H), M.wood);
   woodWall.position.set(0, H / 2, BACK + 0.01); add(woodWall, { cast: false });
   // Skirting.
   box(W * 2, 0.12, 0.04, M.frame, 0, 0.06, BACK + 0.02, { cast: false });
 
   // Side walls. Left one has an opening to the corridor visitors arrive from.
-  box(0.3, H, 13.5, M.wall, -W - 0.15, H / 2, WIN - 6.75);
-  box(0.3, H, 4, M.wall, -W - 0.15, H / 2, BACK + 2);
+  box(0.3, H + SUB, 13.5, M.wall, -W - 0.15, (H - SUB) / 2, WIN - 6.75);
+  box(0.3, H + SUB, 4, M.wall, -W - 0.15, (H - SUB) / 2, BACK + 2);
   box(0.3, H - 3.2, 4.5, M.wall, -W - 0.15, 3.2 + (H - 3.2) / 2, -5.75);
   // corridor beyond the opening
   const corrMat = new THREE.MeshStandardMaterial({ color: 0xcfc9bf, roughness: 0.9 });
@@ -76,11 +84,15 @@ export function buildLounge() {
   box(10, 3.2, 0.3, corrMat, -W - 5, 1.6, -3.35);
   box(0.3, 3.2, 4.5, M.black, -W - 10, 1.6, -5.75, { cast: false });
   for (let i = 0; i < 3; i++) box(1.6, 0.04, 0.2, M.lightStrip, -W - 1.5 - i * 3, 3.18, -5.75, { cast: false });
-  box(0.3, H, depth, M.wall, W + 0.15, H / 2, midZ);
+  box(0.3, H + SUB, depth, M.wall, W + 0.15, (H - SUB) / 2, midZ);
+  // Skirting along the side walls (matches the back wall's).
+  box(0.04, 0.12, depth, M.frame, W - 0.02, 0.06, midZ, { cast: false });
+  box(0.04, 0.12, 13.5, M.frame, -W + 0.02, 0.06, WIN - 6.75, { cast: false });
+  box(0.04, 0.12, 4, M.frame, -W + 0.02, 0.06, BACK + 2, { cast: false });
 
   // ---------------------------------------------------------- window wall
   const sillH = 0.35;
-  box(W * 2, sillH, 0.35, M.frame, 0, sillH / 2, WIN);
+  box(W * 2, sillH + SUB, 0.35, M.frame, 0, (sillH - SUB) / 2, WIN);
   box(W * 2, 0.25, 0.3, M.frame, 0, H - 0.14, WIN);
   box(W * 2, 0.12, 0.2, M.frame, 0, 3.7, WIN); // transom
   for (let x = -W; x <= W + 0.01; x += 4) box(0.14, H, 0.24, M.frame, x, H / 2, WIN);
@@ -109,6 +121,11 @@ export function buildLounge() {
   for (const o of seatObjs.meshes) add(o);
   colliders.push(...seatObjs.colliders);
 
+  // ---------------------------------------------------------- piano
+  const piano = buildPiano();
+  add(piano.group, { cast: true });
+  colliders.push(piano.collider);
+
   // ---------------------------------------------------------- kiosk
   const kiosk = new THREE.Group();
   kiosk.position.set(POINTS.kiosk.x, 0, POINTS.kiosk.z);
@@ -118,9 +135,9 @@ export function buildLounge() {
   const screenTex = canvasTexture(512, 340, (g, w, h) => {
     const grd = g.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, '#16222a'); grd.addColorStop(1, '#0b1216');
     g.fillStyle = grd; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#f4c430'; g.font = 'bold 44px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center';
+    g.fillStyle = '#f4c430'; g.font = uiFont('bold', 44); g.textAlign = 'center';
     g.fillText('LEAVE A MESSAGE', w / 2, 120);
-    g.fillStyle = '#c9d3d8'; g.font = '28px "Helvetica Neue", Arial, sans-serif';
+    g.fillStyle = '#c9d3d8'; g.font = uiFont(400, 28);
     g.fillText('for whoever waits here next', w / 2, 175);
     g.strokeStyle = '#f4c430'; g.lineWidth = 3; g.strokeRect(150, 230, 212, 60);
     g.fillStyle = '#f4c430'; g.font = 'bold 30px monospace'; g.fillText('PRESS  E', w / 2, 271);
@@ -173,9 +190,9 @@ export function buildLounge() {
   // menu board
   const menuTex = canvasTexture(1024, 420, (g, w, h) => {
     g.fillStyle = '#20231f'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#ece6d6'; g.font = '600 64px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center';
+    g.fillStyle = '#ece6d6'; g.font = uiFont(600, 64); g.textAlign = 'center';
     g.fillText('COFFEE CORNER', w / 2, 100);
-    g.font = '40px "Helvetica Neue", Arial, sans-serif'; g.fillStyle = '#cfc8b6';
+    g.font = uiFont(400, 40); g.fillStyle = '#cfc8b6';
     g.fillText('coffee  ·  tea  ·  water', w / 2, 200);
     g.font = 'italic 34px Georgia, serif'; g.fillStyle = '#a9a28f';
     g.fillText('take your time', w / 2, 300);
@@ -228,17 +245,38 @@ export function buildLounge() {
   group.add(clock);
 
   // ---------------------------------------------------------- plants
-  const plant = (x, z, s = 1) => {
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * s, 0.28 * s, 0.6 * s, 16), M.plantPot); pot.position.set(x, 0.3 * s, z); add(pot);
+  // Houseplants: Quaternius "Ultimate Home Interior" models (CC0) in
+  // client/public/models/plants. A simple procedural plant shows until they load
+  // (or if they can't), then the model takes its place.
+  const plantLoader = new GLTFLoader();
+  const plant = (x, z, s = 1, model = 7, height = 1.6, turn = 0) => {
+    const holder = new THREE.Group(); holder.position.set(x, 0, z); group.add(holder);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * s, 0.28 * s, 0.6 * s, 16), M.plantPot); pot.position.y = 0.3 * s; pot.castShadow = pot.receiveShadow = true; holder.add(pot);
     for (let i = 0; i < 7; i++) {
       const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35 * s, 0), M.leaf);
       const a = (i / 7) * Math.PI * 2;
-      leaf.position.set(x + Math.cos(a) * 0.22 * s, (0.9 + (i % 3) * 0.35) * s, z + Math.sin(a) * 0.22 * s);
-      leaf.scale.set(0.8, 1.4, 0.8); add(leaf);
+      leaf.position.set(Math.cos(a) * 0.22 * s, (0.9 + (i % 3) * 0.35) * s, Math.sin(a) * 0.22 * s);
+      leaf.scale.set(0.8, 1.4, 0.8); leaf.castShadow = true; holder.add(leaf);
     }
     colliders.push([x - 0.4 * s, z - 0.4 * s, x + 0.4 * s, z + 0.4 * s]);
+    plantLoader.loadAsync(assetUrl(`/models/plants/houseplant_${model}.glb`)).then((gltf) => {
+      const m = gltf.scene;
+      m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      const box = new THREE.Box3().setFromObject(m);
+      const k = height / (box.max.y - box.min.y);
+      m.scale.setScalar(k);
+      m.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k, -(box.min.z + box.max.z) / 2 * k);
+      m.rotation.y = turn;
+      holder.clear(); holder.add(m);
+    }).catch(() => {});
   };
-  plant(-19, 9.2, 1.3); plant(19, 9.2, 1.3); plant(-6.3, -11.3); plant(6.3, -11.3); plant(-19.1, -11.2, 1.1); plant(10.6, 8.4 - 1.0, 0.8);
+  // [x, z, footprint scale, model, height (m), turn]
+  plant(-19, 9.2, 1.3, 7, 1.7, 0.4);       // window corners: big leafy monsteras
+  plant(19, 9.2, 1.3, 6, 1.6, -0.6);
+  plant(-6.3, -11.3, 1, 4, 1.25, 0);       // either side of the message board
+  plant(6.3, -11.3, 1, 3, 1.15, 0.8);
+  plant(-19.1, -11.2, 1.1, 1, 1.4, 0.3);   // back corner by the entrance
+  plant(10.6, 8.4 - 1.0, 0.8, 5, 1.0, 0);  // by the column near the gate desk
 
   // ---------------------------------------------------------- interior lights
   const lights = [];
@@ -247,7 +285,7 @@ export function buildLounge() {
   }
 
   return {
-    group, colliders, boards, glass: { glassMat, reflectMat, reflect },
+    group, colliders, boards, piano, glass: { glassMat, reflectMat, reflect },
     lights: { points: lights, coffee: coffeeLight, strips: M.lightStrip, lamps: lampMat },
     clock: { hourHand, minHand }, kioskScreen: screen,
   };
@@ -256,8 +294,8 @@ export function buildLounge() {
 function buildSeating(seats, M) {
   const meshes = [];
   const colliders = [];
-  const benches = seats.filter((s) => !s.stool && Math.abs(s.yaw % Math.PI) < 0.01);
-  const armchairs = seats.filter((s) => !s.stool && Math.abs(s.yaw % Math.PI) >= 0.01);
+  const benches = seats.filter((s) => !s.stool && !s.piano && Math.abs(s.yaw % Math.PI) < 0.01);
+  const armchairs = seats.filter((s) => !s.stool && !s.piano && Math.abs(s.yaw % Math.PI) >= 0.01);
   const stools = seats.filter((s) => s.stool);
 
   const cushionGeo = new THREE.BoxGeometry(0.56, 0.09, 0.5);
