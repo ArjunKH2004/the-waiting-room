@@ -838,6 +838,57 @@ export class AudioEngine {
     for (const o of v.oscs) { try { o.stop(t + time * 8); } catch {} }
   }
 
+  // ---------------------------------------------------------------- little action sounds
+  /** Small synthesised sounds for emotes, jumps, landing and sitting (under Effects).
+   *  gain 0..1 (distance), pan -1..1. */
+  sfx(name, { gain = 1, pan = 0 } = {}) {
+    if (!this.ctx || this.settings.muted || gain <= 0.02) return;
+    const ctx = this.ctx, t0 = ctx.currentTime + 0.01;
+    const out = ctx.createGain(); out.gain.value = 0.5 * gain;
+    if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); out.connect(p).connect(this.fxBus); }
+    else out.connect(this.fxBus);
+    const tone = (f0, f1, start, dur, { type = 'sine', vol = 0.25, attack = 0.006 } = {}) => {
+      const o = ctx.createOscillator(); o.type = type;
+      o.frequency.setValueAtTime(f0, t0 + start); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + start + dur);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0 + start);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + start + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+      o.connect(g).connect(out); o.start(t0 + start); o.stop(t0 + start + dur + 0.02);
+    };
+    const noise = (start, dur, { type = 'lowpass', f0 = 800, f1 = f0, q = 0.7, vol = 0.3, attack = 0.01 } = {}) => {
+      if (!this.white) return;
+      const n = ctx.createBufferSource(); n.buffer = this.white;
+      const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q;
+      f.frequency.setValueAtTime(f0, t0 + start); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t0 + start + dur);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0 + start);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + start + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+      n.connect(f).connect(g).connect(out); n.start(t0 + start, Math.random()); n.stop(t0 + start + dur + 0.02);
+    };
+    switch (name) {
+      case 'wave':   // a friendly two-note "hi!"
+        tone(784, 784, 0, 0.16, { type: 'triangle', vol: 0.22 }); tone(1047, 1047, 0.11, 0.22, { type: 'triangle', vol: 0.2 }); break;
+      case 'nod':    // two soft wood-block ticks
+        tone(620, 520, 0, 0.07, { vol: 0.28, attack: 0.002 }); tone(560, 470, 0.17, 0.07, { vol: 0.24, attack: 0.002 }); break;
+      case 'shrug':  // "huh?" - a little dip and rise
+        tone(440, 330, 0, 0.16, { type: 'triangle', vol: 0.18 }); tone(330, 494, 0.16, 0.2, { type: 'triangle', vol: 0.16 }); break;
+      case 'sigh':   // a soft breath out
+        noise(0, 0.9, { type: 'bandpass', f0: 1400, f1: 420, q: 0.9, vol: 0.22, attack: 0.18 }); break;
+      case 'dance':  // a tiny four-note jingle
+        [523, 659, 784, 1047].forEach((f, i) => tone(f, f, i * 0.11, 0.18, { type: 'triangle', vol: 0.17 })); break;
+      case 'jump':   // springy "boing"
+        tone(240, 560, 0, 0.16, { vol: 0.2 }); noise(0, 0.08, { f0: 900, vol: 0.08 }); break;
+      case 'land':   // soft thump on terrazzo
+        noise(0, 0.09, { f0: 380, f1: 160, vol: 0.32, attack: 0.003 }); tone(110, 70, 0, 0.09, { vol: 0.16, attack: 0.003 }); break;
+      case 'sit':    // cushion "fwump"
+        noise(0, 0.22, { f0: 500, f1: 180, vol: 0.28, attack: 0.008 }); break;
+      case 'stand':  // a lighter shuffle up
+        noise(0, 0.14, { f0: 700, f1: 1100, vol: 0.14, attack: 0.02 }); break;
+      default: return;
+    }
+    setTimeout(() => { try { out.disconnect(); } catch {} }, 1500);
+  }
+
   /** Coffee machine sound. */
   coffee() {
     if (!this.ctx) return;

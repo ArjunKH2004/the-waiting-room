@@ -412,6 +412,7 @@ export class App {
       if (m.seat != null) this.seatsTaken.set(m.seat, m.id);
       if (m.id === this.selfId && this.self) {
         const was = this.atPiano();
+        if ((m.seat != null) !== (this.self.seat != null)) this.audio.sfx(m.seat != null ? 'sit' : 'stand');
         this.self.seat = m.seat;
         const now = this.atPiano();
         if (now && !was) {
@@ -425,6 +426,7 @@ export class App {
       }
       const p = this.players.get(m.id); if (!p) return;
       if (p.seat != null && SEATS[p.seat]?.piano && m.seat !== p.seat) { this.audio.pianoAllOff(m.id); this.lounge.piano.releaseAll(); }
+      if ((m.seat != null) !== (p.seat != null)) { const at = m.seat != null ? SEATS[m.seat] : p; this.audio.sfx(m.seat != null ? 'sit' : 'stand', this.heard(at.x, at.z)); }
       p.seat = m.seat;
       if (m.seat != null) { const s = SEATS[m.seat]; p.tx = p.x = s.x; p.tz = p.z = s.z; p.tr = s.yaw; }
       else if (m.x != null) { p.tx = m.x; p.tz = m.z; }
@@ -443,7 +445,12 @@ export class App {
       this.audio.pianoOn(m.id, m.n, { gain, pan });
       p.avatar.tapKey(m.n < 65 ? -1 : 1);
     });
-    on('emote', (m) => { if (m.id === this.selfId) return; this.players.get(m.id)?.avatar.playEmote(m.e); });
+    on('emote', (m) => {
+      if (m.id === this.selfId) return;
+      const p = this.players.get(m.id); if (!p) return;
+      p.avatar.playEmote(m.e);
+      this.audio.sfx(m.e, this.heard(p.x, p.z));
+    });
     on('chat', (m) => {
       if (this.muted.has(m.id)) return;
       const who = m.id === this.selfId ? null : this.players.get(m.id);
@@ -524,8 +531,16 @@ export class App {
   jump() {
     const s = this.self; if (!s || s.seat != null || s.avatar.body.jumping) return;
     s.avatar.playEmote('jump'); this.net.send({ t: 'emote', e: 'jump' });
+    this.audio.sfx('jump');
   }
-  emote(e) { if (!this.self) return; this.self.avatar.playEmote(e); this.net.send({ t: 'emote', e }); }
+  emote(e) { if (!this.self) return; this.self.avatar.playEmote(e); this.net.send({ t: 'emote', e }); this.audio.sfx(e); }
+
+  /** How loud, and from which side, a sound at (x, z) is for us: quieter with distance. */
+  heard(x, z) {
+    const cam = this.camera.position, d = Math.hypot(cam.x - x, cam.z - z);
+    const right = (this._right ||= new THREE.Vector3()).set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    return { gain: Math.min(1, 1.15 / (1 + (d / 7) ** 2)), pan: ((x - cam.x) * right.x + (z - cam.z) * right.z) / Math.max(1, d) };
+  }
   /** Live typing: send what is in the speech bubble, at most ~8 times a second
    *  (the latest text always goes out). Empty text clears it for everyone. */
   sendDraft(text, done = false) {
@@ -793,7 +808,9 @@ export class App {
       const seat = s.seat != null ? SEATS[s.seat] : null;
       s.avatar.root.position.set(s.x, 0, s.z);
       s.avatar.root.rotation.y = s.ry;
+      const sAir = s.avatar.body.jumping;
       s.avatar.update(dt, { speed: s.speed, sitting: !!seat, piano: !!seat?.piano, seatHeight: seat?.stool ? 0.75 : (seat && Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45) });
+      if (sAir && !s.avatar.body.jumping) this.audio.sfx('land');
       this.sendState(performance.now());
       // While the mouse is captured, the crosshair picks the target (a few times a second).
       this.aimT = (this.aimT || 0) - dt;
@@ -816,7 +833,9 @@ export class App {
       const seat = p.seat != null ? SEATS[p.seat] : null;
       p.avatar.root.position.set(p.x, 0, p.z);
       p.avatar.root.rotation.y = p.ry;
+      const pAir = p.avatar.body.jumping;
       p.avatar.update(dt, { speed: seat ? 0 : p.speed, sitting: !!seat, piano: !!seat?.piano, seatHeight: seat?.stool ? 0.75 : (seat && Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45) });
+      if (pAir && !p.avatar.body.jumping) this.audio.sfx('land', this.heard(p.x, p.z));
     }
 
     // shared announcements: everyone hears the same one at the same moment

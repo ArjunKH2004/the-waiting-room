@@ -65,17 +65,22 @@ export function buildLounge() {
   // "lifts off" right at its base, leaving a thin strip of light along the floor.
   // Carrying the wall on under the floor closes that gap. (Nothing below y=0 is visible.)
   const SUB = 1;
+  // ...and they run 0.6 m up into the roof slab: a gap between the wall top (ceiling
+  // height) and the slab let a thin sheet of high sun through, which landed as a bright
+  // strip on the floor along the opposite side of the wall.
+  const TOP = 0.6;
+  const wallH = H + SUB + TOP, wallY = (H + TOP - SUB) / 2;
   // Back wall with wood feature behind the message board.
-  box(W * 2, H + SUB, 0.3, M.wall, 0, (H - SUB) / 2, BACK - 0.15);
+  box(W * 2, wallH, 0.3, M.wall, 0, wallY, BACK - 0.15);
   const woodWall = new THREE.Mesh(new THREE.PlaneGeometry(14, H), M.wood);
   woodWall.position.set(0, H / 2, BACK + 0.01); add(woodWall, { cast: false });
   // Skirting.
   box(W * 2, 0.12, 0.04, M.frame, 0, 0.06, BACK + 0.02, { cast: false });
 
   // Side walls. Left one has an opening to the corridor visitors arrive from.
-  box(0.3, H + SUB, 13.5, M.wall, -W - 0.15, (H - SUB) / 2, WIN - 6.75);
-  box(0.3, H + SUB, 4, M.wall, -W - 0.15, (H - SUB) / 2, BACK + 2);
-  box(0.3, H - 3.2, 4.5, M.wall, -W - 0.15, 3.2 + (H - 3.2) / 2, -5.75);
+  box(0.3, wallH, 13.5, M.wall, -W - 0.15, wallY, WIN - 6.75);
+  box(0.3, wallH, 4, M.wall, -W - 0.15, wallY, BACK + 2);
+  box(0.3, H + TOP - 3.2, 4.5, M.wall, -W - 0.15, 3.2 + (H + TOP - 3.2) / 2, -5.75);
   // corridor beyond the opening
   const corrMat = new THREE.MeshStandardMaterial({ color: 0xcfc9bf, roughness: 0.9 });
   box(10, 0.1, 4.5, M.floor, -W - 5, -0.05, -5.75, { cast: false });
@@ -84,7 +89,7 @@ export function buildLounge() {
   box(10, 3.2, 0.3, corrMat, -W - 5, 1.6, -3.35);
   box(0.3, 3.2, 4.5, M.black, -W - 10, 1.6, -5.75, { cast: false });
   for (let i = 0; i < 3; i++) box(1.6, 0.04, 0.2, M.lightStrip, -W - 1.5 - i * 3, 3.18, -5.75, { cast: false });
-  box(0.3, H + SUB, depth, M.wall, W + 0.15, (H - SUB) / 2, midZ);
+  box(0.3, wallH, depth, M.wall, W + 0.15, wallY, midZ);
   // Skirting along the side walls (matches the back wall's).
   box(0.04, 0.12, depth, M.frame, W - 0.02, 0.06, midZ, { cast: false });
   box(0.04, 0.12, 13.5, M.frame, -W + 0.02, 0.06, WIN - 6.75, { cast: false });
@@ -93,7 +98,7 @@ export function buildLounge() {
   // ---------------------------------------------------------- window wall
   const sillH = 0.35;
   box(W * 2, sillH + SUB, 0.35, M.frame, 0, (sillH - SUB) / 2, WIN);
-  box(W * 2, 0.25, 0.3, M.frame, 0, H - 0.14, WIN);
+  box(W * 2, 0.25 + TOP, 0.3, M.frame, 0, H - 0.14 + TOP / 2, WIN); // head frame runs up into the roof too
   box(W * 2, 0.12, 0.2, M.frame, 0, 3.7, WIN); // transom
   for (let x = -W; x <= W + 0.01; x += 4) box(0.14, H, 0.24, M.frame, x, H / 2, WIN);
   // Glass: a faint tint layer plus a reflection layer that strengthens at night.
