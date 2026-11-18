@@ -152,7 +152,7 @@ export function createCore({ env, db, secret, log = console, announcerStore }) {
       if (limits.votes.take(vh) || limits.votesIp.take(r.ip)) return J(429, { error: 'Too many votes - try again in a little while.' });
       const row = await db.getMessage(Number(mm[1]));
       if (!row || row.status !== 'visible') return J(404, { error: 'No message with that number.' });
-      if (row.visitorHash === vh) return J(403, { error: "You can't mark your own message as helpful." });
+      if (row.visitorHash === vh) return J(403, { error: "You can't upvote your own message." });
       const on = body.on !== false;
       const count = await db.setHelpful(row.serial, vh, on);
       world.broadcastAll({ t: 'helpful', serial: row.serial, count });

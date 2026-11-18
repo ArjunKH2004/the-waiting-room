@@ -123,11 +123,11 @@ export function buildMessageBoard(group, mount2) {
 export function buildMessageLists(group, mounts) {
   const cols = 50, rows = 8;
   const latestD = new SplitFlap({ cols, rows, cellW: 30, cellH: 44, gap: 3, headerH: 70, header: [['NO.', 0], ['FROM', 7], ['MESSAGE', 19]] });
-  const helpfulD = new SplitFlap({ cols, rows, cellW: 30, cellH: 44, gap: 3, headerH: 70, header: [['HELPFUL', 0], ['NO.', 8], ['MESSAGE', 15]] });
+  const helpfulD = new SplitFlap({ cols, rows, cellW: 30, cellH: 44, gap: 3, headerH: 70, header: [['VOTES', 0], ['NO.', 8], ['MESSAGE', 15]] });
   mount(latestD, mounts.latest, group);
   mount(helpfulD, mounts.helpful, group);
   boardTitle('LATEST MESSAGES', mounts.latest, group, '#7fd88f');
-  boardTitle('MOST HELPFUL', mounts.helpful, group);
+  boardTitle('MOST UPVOTED', mounts.helpful, group);
   let latest = [], helpful = [];
   const render = () => {
     latestD.setLines(
@@ -135,7 +135,7 @@ export function buildMessageLists(group, mounts) {
       latest.map((_, i) => (i === 0 ? '#7fd88f' : '#efe9da')),
     );
     helpfulD.setLines(
-      helpful.length ? helpful.map((m) => `${String(m.helpful).padStart(4)} +  ${serial6(m.serial)} ${trunc(m.body, 35)}`) : ['', '', '   NOTHING MARKED HELPFUL YET'],
+      helpful.length ? helpful.map((m) => `${String(m.helpful).padStart(4)} +  ${serial6(m.serial)} ${trunc(m.body, 35)}`) : ['', '', '   NOTHING UPVOTED YET'],
       helpful.map((_, i) => (i === 0 ? '#f4c430' : '#efe9da')),
     );
   };

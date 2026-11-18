@@ -111,11 +111,11 @@ All animation (walking, sitting, gestures, holding a cup) is procedural. A look 
 - **Big centre board (live feed):** every new message appears the moment it is received and stays for 10 seconds;
   messages arriving together queue. With nothing new, older messages resurface one at a time.
 - **Upper left, "Latest messages":** the 8 newest, newest at the top in green.
-- **Lower left, "Most helpful":** the 8 messages with the most Helpful marks.
+- **Lower left, "Most upvoted":** the 8 messages with the most upvotes.
 
 On the right-hand wall, **In the lounge now** lists everyone currently in your lounge (name, arrival time, and
 waiting / seated / walking / with coffee / away). **Visiting history** shows recent arrivals and departures,
-recorded by the server across all lounges. Visitors mark messages Helpful in the archive (one mark per
+recorded by the server across all lounges. Visitors upvote messages in the archive (one upvote per
 visitor per message, can be undone, not on your own message); counts update live for everyone.
 
 **Messages.** Serial numbers and timestamps come from the database and server clock, never from the browser.

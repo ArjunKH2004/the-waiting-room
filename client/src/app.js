@@ -269,7 +269,7 @@ export class App {
     }
     if (xz(POINTS.kiosk) < 0.9 && p.y < 1.9) return { kind: 'kiosk', label: 'Leave a message', point: p };
     if (p.z < ROOM.backZ + 0.4 && p.y > 2 && Math.abs(p.x) < 6) return { kind: 'archive', label: 'Read every message', point: p };
-    if (p.z < ROOM.backZ + 0.4 && p.y > 0.5 && p.x < -9) return { kind: 'lists', tab: p.y > 3.3 ? 'latest' : 'helpful', label: p.y > 3.3 ? 'Read the latest messages' : 'Read the most helpful messages', point: p };
+    if (p.z < ROOM.backZ + 0.4 && p.y > 0.5 && p.x < -9) return { kind: 'lists', tab: p.y > 3.3 ? 'latest' : 'helpful', label: p.y > 3.3 ? 'Read the latest messages' : 'Read the most upvoted messages', point: p };
     if (p.x > ROOM.halfWidth - 0.5 && p.y > 3) return { kind: 'boards', label: "See who's here and who has passed through", point: p };
     return { kind: 'none', point: p, hit };
   }
@@ -575,7 +575,7 @@ export class App {
     }
     if (best) return { kind: 'sit', seat: best, label: seatLabel(best) };
     if (s.z < -6.5 && Math.abs(s.x) < 6) return { kind: 'archive', label: 'Read every message' };
-    if (s.z < -6.5 && s.x < -8) return { kind: 'lists', label: 'Read the latest and most helpful messages' };
+    if (s.z < -6.5 && s.x < -8) return { kind: 'lists', label: 'Read the latest and most upvoted messages' };
     if (s.x > 15.5 && s.z > -7.5 && s.z < 7.5) return { kind: 'boards', label: "See who's here and who has passed through" };
     return null;
   }

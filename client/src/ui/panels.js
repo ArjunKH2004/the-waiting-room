@@ -76,7 +76,7 @@ export function setupArchive() {
   const VOTED_KEY = 'wr.helpful';
   const voted = new Set((() => { try { return JSON.parse(localStorage.getItem(VOTED_KEY)) || []; } catch { return []; } })());
   const saveVoted = () => { try { localStorage.setItem(VOTED_KEY, JSON.stringify([...voted].slice(-500))); } catch {} };
-  const helpfulLabel = (n) => `Helpful${n ? ` · ${n}` : ''}`;
+  const helpfulLabel = (n) => `▲ Upvote${n ? ` · ${n}` : ''}`;
 
   function item(m) {
     const li = el('li', { id: `msg-${m.serial}` });
@@ -87,7 +87,7 @@ export function setupArchive() {
       const hb = el('button', { className: 'a-helpful', type: 'button', textContent: helpfulLabel(m.helpful) });
       hb.dataset.count = m.helpful || 0;
       hb.setAttribute('aria-pressed', String(voted.has(m.serial)));
-      hb.title = 'Mark this message as helpful';
+      hb.title = 'Upvote this message';
       const note = el('span', { className: 'a-helpful-note' });
       hb.onclick = async () => {
         const on = hb.getAttribute('aria-pressed') !== 'true';
@@ -135,7 +135,7 @@ export function setupArchive() {
       if (tab === 'helpful') {
         const { messages } = await api.helpfulList(50);
         for (const m of messages) list.append(item(m));
-        if (!messages.length) list.append(el('li', { className: 'muted', textContent: 'Nothing has been marked helpful yet.' }));
+        if (!messages.length) list.append(el('li', { className: 'muted', textContent: 'Nothing has been upvoted yet.' }));
         $('a-more').hidden = true; $('a-stats').textContent = '';
         syncVotes(messages);
         return;
