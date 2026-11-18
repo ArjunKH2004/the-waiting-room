@@ -53,9 +53,9 @@ export function ludoRoll(st, rand = Math.random) {
   const name = LUDO_COLORS[st.turn].id;
   if (!can.length) {
     const turn = nextTurn(st, false);
-    return { ...st, dice, rolled: false, rollNo: st.rollNo + 1, turn, last: `${name} rolled ${dice} - no move` };
+    return { ...st, dice, roller: st.turn, again: false, rolled: false, rollNo: st.rollNo + 1, turn, last: `${name} rolled ${dice} - no move` };
   }
-  return { ...st, dice, rolled: true, rollNo: st.rollNo + 1, last: `${name} rolled ${dice}` };
+  return { ...st, dice, roller: st.turn, rolled: true, rollNo: st.rollNo + 1, last: `${name} rolled ${dice}` };
 }
 
 /** Move token i of the colour to play by the rolled number. */
@@ -81,7 +81,7 @@ export function ludoMove(st, i) {
   const won = tokens[c].every((q) => q === HOME);
   if (won) return { ...st, tokens, status: 'won', winner: c, rolled: false, last: `${name} wins!` };
   const again = roll === 6 || captured || home;
-  return { ...st, tokens, rolled: false, turn: nextTurn({ ...st }, again), last: again ? `${last} - roll again` : last };
+  return { ...st, tokens, rolled: false, again, turn: nextTurn({ ...st }, again), last: again ? `${last} - roll again` : last };
 }
 
 /** A player left mid-game: drop their colour; with fewer than 2 left the game ends. */

@@ -213,4 +213,42 @@ describe('multiplayer', () => {
     assert.equal(count.lounge, 1);
     B.ws.close();
   });
+
+  test('ludo: the last person to sit down starts; whoever gets up leaves the game', async (t) => {
+    const s = await start({ SQLITE_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite') });
+    t.after(() => s.app.close());
+    const { SEATS } = await import('../shared/config.js');
+    const ludoSeats = SEATS.filter((x) => x.game === 'ludo');
+    const people = [];
+    for (const name of ['Ann', 'Ben', 'Cy']) {
+      const P = await connect(s, token(), name);
+      P.welcome = await until(() => P.inbox.find((m) => m.t === 'welcome'));
+      people.push(P);
+    }
+    // walk each one up to the table in small steps (the server refuses jumps)
+    const walk = async (P, tx, tz) => {
+      let { x, z } = P.welcome.self;
+      while (Math.hypot(tx - x, tz - z) > 0.2) {
+        const d = Math.hypot(tx - x, tz - z), k = Math.min(0.4, d) / d; x += (tx - x) * k; z += (tz - z) * k;
+        P.ws.send(JSON.stringify({ t: 'state', x, z, ry: 0, a: 'walk' })); await new Promise((r) => setTimeout(r, 70));
+      }
+    };
+    await Promise.all(people.map((P, i) => walk(P, ludoSeats[i].x - 0.4, ludoSeats[i].z - 0.4)));
+    const ludo = (P) => [...P.inbox].reverse().find((m) => m.t === 'game' && m.g === 'ludo')?.s;
+    for (let i = 0; i < 3; i++) {
+      people[i].ws.send(JSON.stringify({ t: 'sit', seat: ludoSeats[i].id }));
+      await until(() => people[0].inbox.find((m) => m.t === 'seat' && m.seat === ludoSeats[i].id));
+    }
+    await until(() => ludo(people[0])?.host === ludoSeats[2].side);
+    people[1].ws.send(JSON.stringify({ t: 'game', g: 'ludo', a: 'start' }));   // not the last one: ignored
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(ludo(people[0]).status, 'lobby');
+    people[2].ws.send(JSON.stringify({ t: 'game', g: 'ludo', a: 'start' }));   // the last one: starts
+    const st = await until(() => ludo(people[0])?.status === 'play' && ludo(people[0]));
+    assert.deepEqual(st.players, [0, 1, 2]);
+    // Cy (the starter) gets up mid-game: drops out, the game goes on, and Ben (seated before Cy) becomes the starter
+    people[2].ws.send(JSON.stringify({ t: 'stand' }));
+    const left = await until(() => { const l = ludo(people[0]); return l && l.players.length === 2 && l; });
+    assert.deepEqual(left.players, [0, 1]); assert.equal(left.host, 1);
+  });
 });

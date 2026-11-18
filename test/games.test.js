@@ -64,3 +64,11 @@ test('ludo: capture sends home, safe squares protect, exact roll to finish, win'
   assert.equal(ludoLeave(left, 2).status, 'won');
   assert.equal(newLudo().status, 'lobby');
 });
+
+test('ludo: "roll again" only for the player who earned it; the die remembers who rolled', () => {
+  let st = ludoStart([0, 1]);
+  st = ludoRoll(st, () => 0.1);                 // red rolls a 1: no move, turn passes to green
+  assert.equal(st.turn, 1); assert.equal(st.roller, 0); assert.equal(st.again, false);
+  st = ludoRoll(st, () => 0.99); st = ludoMove(st, 0); // green: 6, token out, rolls again
+  assert.equal(st.turn, 1); assert.equal(st.again, true);
+});

@@ -217,10 +217,13 @@ export class World {
     const holder = p.lounge.seats.get(s.id);
     if (holder && holder !== p.id) return p.ws?.send(JSON.stringify({ t: 'seat-taken', seat: s.id }));
     if (Math.hypot(s.x - p.x, s.z - p.z) > 3) return;
-    if (p.seat != null) p.lounge.seats.delete(p.seat);
+    const was = p.seat;
+    if (was != null) p.lounge.seats.delete(was);
     p.lounge.seats.set(s.id, p.id);
     p.seat = s.id; p.x = s.x; p.z = s.z; p.ry = s.yaw; p.anim = 'sit';
     p.lounge.send({ t: 'seat', id: p.id, seat: s.id });
+    if (was != null && was !== s.id) this.leftGameSeat(p.lounge, was); // moved straight from a game chair
+    if (s.game === 'ludo') this.setLudoHost(p.lounge, s.side);
   }
 
   onStand(p) {
@@ -294,13 +297,22 @@ export class World {
       if (a === 'move' && st.turn === colour && Number.isInteger(from) && Number.isInteger(to)) next = chessMove(st, { from, to, promo: typeof promo === 'string' ? promo.toUpperCase() : undefined });
       else if (a === 'new') next = newChess();
     } else if (g === 'ludo') {
-      if (a === 'start' && st.status !== 'play') next = ludoStart(this.gameSides(L, 'ludo'));
+      // The last person to sit down at the table starts the game.
+      if (a === 'start' && st.status !== 'play' && L.ludoHost === seat.side) next = { ...ludoStart(this.gameSides(L, 'ludo')), host: L.ludoHost };
       else if (a === 'roll' && st.turn === seat.side) next = ludoRoll(st);
       else if (a === 'move' && st.turn === seat.side && Number.isInteger(i)) next = ludoMove(st, i);
     }
     if (!next) return;
     L.games[g] = next;
     L.send({ t: 'game', g, s: next, by: p.id });
+  }
+
+  /** Whoever sat down at the ludo table last is the one who starts the next game. */
+  setLudoHost(L, side) {
+    L.ludoHost = side;
+    L.ludoOrder = [...(L.ludoOrder || []).filter((x) => x !== side), side];
+    const st = L.games.ludo;
+    if (st.status !== 'play') { L.games.ludo = { ...st, host: side }; L.send({ t: 'game', g: 'ludo', s: L.games.ludo }); }
   }
 
   gameSides(L, game) { return [...L.seats.keys()].map((id) => SEATS[id]).filter((s) => s?.game === game).map((s) => s.side); }
@@ -310,8 +322,16 @@ export class World {
     const seat = SEATS[seatId]; if (!seat?.game) return;
     const g = seat.game, sides = this.gameSides(L, g);
     let next = null;
-    if (!sides.length) next = g === 'chess' ? newChess() : newLudo();
-    else if (g === 'ludo' && !sides.includes(seat.side)) next = ludoLeave(L.games.ludo, seat.side);
+    if (!sides.length) { next = g === 'chess' ? newChess() : newLudo(); if (g === 'ludo') L.ludoHost = null; }
+    else if (g === 'ludo' && !sides.includes(seat.side)) {
+      next = ludoLeave(L.games.ludo, seat.side);
+      // The starter left: the latest of those still seated takes over.
+      if (L.ludoHost === seat.side) {
+        const order = (L.ludoOrder || []).filter((x) => sides.includes(x));
+        L.ludoHost = order.length ? order[order.length - 1] : sides[sides.length - 1];
+      }
+      next = { ...next, host: L.ludoHost };
+    }
     if (next && next !== L.games[g]) { L.games[g] = next; L.send({ t: 'game', g, s: next }); }
   }
 

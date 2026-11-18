@@ -90,7 +90,8 @@ export function drawLudo(g, size, st, { highlight = [] } = {}) {
     });
   }
   // the die, in the centre
-  if (st.dice) drawDie(g, mid, mid, c * 1.25, st.dice, st.turn != null ? LUDO_COLORS[st.turn].hex : '#333');
+  const who = st.roller ?? st.turn;
+  if (st.dice) drawDie(g, mid, mid, c * 1.25, st.dice, who != null ? LUDO_COLORS[who].hex : '#333');
 }
 
 function star(g, x, y, r) {

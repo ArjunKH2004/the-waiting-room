@@ -8,6 +8,9 @@ import { drawChess, chessSquareAt, drawLudo, ludoTokenAt } from '../games/draw.j
 const $ = (id) => document.getElementById(id);
 const SIZE = 480;
 
+/** The starter's name, without our own "(you)" tag. */
+const hostName = (seats, side) => (seats[side] || 'The last person to sit down').replace(/ \(you\)$/, '');
+
 export function createGamePanel({ send, onLeave, names }) {
   const el = document.createElement('div');
   el.id = 'game-panel'; el.className = 'game-panel'; el.hidden = true;
@@ -59,14 +62,16 @@ export function createGamePanel({ send, onLeave, names }) {
       const seated = Object.keys(seats).length;
       const playing = st.status === 'play' && st.players.includes(side);
       $('gp-status').textContent =
-        st.status === 'lobby' ? (seated < 2 ? 'Waiting for at least one more player to sit down.' : `${seated} players seated - press Start when everyone is ready.`)
-        : st.status === 'won' ? (st.winner == null ? 'Game over.' : `${LUDO_COLORS[st.winner].id[0].toUpperCase() + LUDO_COLORS[st.winner].id.slice(1)} wins!${st.winner === side ? ' (you!)' : ''}`)
+        st.status === 'lobby' || (st.status === 'won' && !playing) ? (seated < 2 ? 'Waiting for at least one more player to sit down.'
+          : st.host === side ? `${seated} players seated - you can start the game.`
+          : `${seated} players seated - ${hostName(seats, st.host)} can start the game.`)
+        : st.status === 'won' ? `${st.winner == null ? 'Game over.' : `${LUDO_COLORS[st.winner].id[0].toUpperCase() + LUDO_COLORS[st.winner].id.slice(1)} wins!${st.winner === side ? ' (you!)' : ''}`} ${seated < 2 ? '' : st.host === side ? 'You can start the next game.' : `${hostName(seats, st.host)} can start the next game.`}`
         : !playing ? 'A game is on - you can join the next one.'
         : mineTurn ? (st.rolled ? `You rolled ${st.dice} - click a highlighted token.` : `Your turn - roll the die.${st.last ? ` (${st.last})` : ''}`)
         : `${seats[st.turn] || LUDO_COLORS[st.turn].id}'s turn. ${st.last || ''}`;
       const acts = [];
-      if (st.status !== 'play') acts.push(button(st.status === 'won' ? 'Play again' : 'Start', () => send({ g: 'ludo', a: 'start' }), { primary: true, disabled: seated < 2 }));
-      else if (playing) acts.push(button(st.dice && !st.rolled && mineTurn ? `Roll again` : 'Roll the die', () => send({ g: 'ludo', a: 'roll' }), { primary: true, disabled: !mineTurn || st.rolled }));
+      if (st.status !== 'play' && st.host === side) acts.push(button(st.status === 'won' ? 'Play again' : 'Start the game', () => send({ g: 'ludo', a: 'start' }), { primary: true, disabled: seated < 2 }));
+      else if (playing) acts.push(button(st.again && !st.rolled && mineTurn ? 'Roll again' : 'Roll the die', () => send({ g: 'ludo', a: 'roll' }), { primary: true, disabled: !mineTurn || st.rolled }));
       $('gp-actions').replaceChildren(...acts);
       $('gp-seats').replaceChildren(...[0, 1, 2, 3].map((i) => {
         const s = document.createElement('span'); s.className = 'gp-seat';
