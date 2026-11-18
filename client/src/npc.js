@@ -71,6 +71,7 @@ export function createLeanBean(scene, { onSpeak } = {}) {
     },
     serve() { busy = 1.4; setTimeout(() => { av.say(pick(SERVING)); av.playEmote('nod'); }, 1400); },
     takeBack() { av.say(pick(DONE)); },
+    lights(off) { av.say(off ? 'Lights down. Nice and quiet.' : 'There we go.'); av.playEmote('nod'); },
     playing(title) { av.say(`Putting on ${title}.`); av.playEmote('nod'); },
     paused() { av.say('Quiet for a bit, then.'); },
     resumed() { av.say('Back on.'); av.playEmote('nod'); },

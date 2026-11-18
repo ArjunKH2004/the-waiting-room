@@ -54,7 +54,7 @@ async function boot() {
   const archive = setupArchive();
   const people = setupPeople({ getHistory: () => app.visits || [], getPeople: () => app.peopleList(), isMuted: (id) => app.muted.has(id), toggleMute: (id) => (app.muted.has(id) ? app.muted.delete(id) : app.muted.add(id)) });
   const sound = setupSound(audio, { quality: app.quality, setQuality: (on) => app.setQuality(on), getQuality: () => app.quality });
-  const leanbean = setupLeanBean({ MUSIC, formatStamp, getMusicTrack: () => app.musicTrack(), getCup: () => !!app.self?.cup, onCoffee: () => app.coffee(), onTrack: (i) => app.requestTrack(i), isPaused: () => app.musicPaused(), onTogglePause: () => app.toggleMusicPause() });
+  const leanbean = setupLeanBean({ MUSIC, formatStamp, getMusicTrack: () => app.musicTrack(), getCup: () => !!app.self?.cup, onCoffee: () => app.coffee(), onTrack: (i) => app.requestTrack(i), isPaused: () => app.musicPaused(), onTogglePause: () => app.toggleMusicPause(), isLightsOff: () => app.lightsOff, onToggleLights: () => app.net.send({ t: 'lights', off: !app.lightsOff }) });
   Object.assign(hud.handlers, {
     leanbean: () => leanbean.open(),
     kiosk: () => kiosk.open(), archive: (opts) => archive.open(opts), helpfulLive: (serial, count) => archive.helpfulLive(serial, count), people: () => people.open(), help: () => showPane('help'),
@@ -110,6 +110,12 @@ async function boot() {
     if (!sessionStorage.getItem('wr.hinted')) {
       hud.notice('Click to look around with the mouse. Walk with W A S D. Press E near a seat to sit, C to say something.');
       try { sessionStorage.setItem('wr.hinted', '1'); } catch {}
+    }
+    // First visit: a clear tip about chatting (gone after ~10 s, or as soon as they press C).
+    let seenTip = false; try { seenTip = !!localStorage.getItem('wr.chatTip'); } catch {}
+    if (!seenTip) {
+      setTimeout(() => hud.tip(), 1500);
+      try { localStorage.setItem('wr.chatTip', '1'); } catch {}
     }
   }
 

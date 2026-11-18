@@ -328,3 +328,27 @@ body.options-open #hud { visibility: hidden; }
 .gp-seat { display: inline-flex; align-items: center; gap: 5px; }
 .gp-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,0.5); }
 body.ui-hidden #hud > #game-panel { visibility: visible; }
+
+/* The Waiting Room wordmark (start, phone and goodbye screens). The seven WAITING
+   tiles flip down into place one after another, like a departures board. */
+.logo-title { margin: 0.1em auto 0.2em; line-height: 0; font-size: 0; }
+.logo { width: min(560px, 82vw); height: auto; overflow: visible; filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.35)); }
+.logo-title.small .logo { width: min(380px, 70vw); }
+.logo .flap { transform-box: fill-box; transform-origin: 50% 50%; animation: flap-in 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) both; animation-delay: calc(0.25s + var(--i) * 0.09s); }
+@keyframes flap-in {
+  0% { transform: perspective(400px) rotateX(-92deg); opacity: 0.2; }
+  60% { opacity: 1; }
+  100% { transform: perspective(400px) rotateX(0deg); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .logo .flap { animation: none; } }
+
+/* First-visit tip: press C to chat */
+.chat-tip { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 7; pointer-events: none;
+  background: rgba(21, 23, 26, 0.92); border: 1px solid rgba(244, 196, 48, 0.55); border-radius: 14px; padding: 14px 22px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); animation: tip-in 0.5s ease both; transition: opacity 0.5s, transform 0.5s; text-align: center; }
+.chat-tip.gone { opacity: 0; transform: translate(-50%, 10px); }
+.chat-tip-text { font-size: 20px; color: #fff; }
+.chat-tip kbd { font-family: var(--mono); font-size: 18px; background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 1px 10px; margin: 0 4px; }
+.chat-tip b { font-weight: 400; }
+.chat-tip-sub { font-size: 13px; color: var(--ink-dim); margin-top: 6px; }
+@keyframes tip-in { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }

@@ -78,7 +78,23 @@ export function createHud({ onChat }) {
     hud.append(pianoEl);
   }
 
+  // ---- first-visit tip: press C to chat
+  let tipEl = null, tipTimer = 0;
+  function hideTip() { if (!tipEl) return; tipEl.classList.add('gone'); clearTimeout(tipTimer); const t = tipEl; tipEl = null; setTimeout(() => t.remove(), 600); }
+
   return {
+    tip() {
+      if (tipEl) return;
+      tipEl = document.createElement('div'); tipEl.className = 'chat-tip'; tipEl.setAttribute('role', 'status');
+      const k = document.createElement('kbd'); k.textContent = 'C';
+      const b = document.createElement('b'); b.textContent = 'Press ';
+      const t = document.createElement('div'); t.className = 'chat-tip-text';
+      const l1 = document.createElement('div'); l1.append(b, k, document.createTextNode(' to chat'));
+      const l2 = document.createElement('div'); l2.className = 'chat-tip-sub'; l2.textContent = 'Your words appear above your head as you type. Enter opens the chat box.';
+      t.append(l1, l2); tipEl.append(t); hud.append(tipEl);
+      tipTimer = setTimeout(hideTip, 10_000);
+    },
+    hideTip,
     pianoPanel(show) {
       if (!pianoEl) buildPiano();
       pianoEl.hidden = !show;
@@ -98,7 +114,7 @@ export function createHud({ onChat }) {
       // (it only releases the mouse), so Esc could not close the bubble.
       relock = document.pointerLockElement != null;
       if (relock) document.exitPointerLock();
-      onDraft = draft || null; bubble.hidden = false; sayInput.value = ''; sayCount.textContent = '0/52'; sayCount.classList.remove('full'); sayInput.focus(); },
+      hideTip(); onDraft = draft || null; bubble.hidden = false; sayInput.value = ''; sayCount.textContent = '0/52'; sayCount.classList.remove('full'); sayInput.focus(); },
     get bubbleOpen() { return !bubble.hidden; },
     placeBubble(x, y) { bubble.style.left = `${Math.round(x)}px`; bubble.style.top = `${Math.round(y)}px`; },
     show() { hud.hidden = false; this.pointerLock(document.pointerLockElement != null); },

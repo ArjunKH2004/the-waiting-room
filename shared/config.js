@@ -74,6 +74,9 @@ function buildSeats() {
   };
   chair('chess', 0, -0.8, 0); chair('chess', 1, 0.8, 0);                                // white, black
   chair('ludo', 0, 0, -0.85); chair('ludo', 1, 0.85, 0); chair('ludo', 2, 0, 0.85); chair('ludo', 3, -0.85, 0); // red, green, yellow, blue
+  // Recliners by the window (where the gate desk used to be), facing the runway: you lie
+  // back on them (seat.recline). You get on and off past the footrest.
+  for (const x of [12.3, 13.8, 15.3, 16.8, 18.3]) seats.push({ id: seats.length, x, z: 6.0, yaw: 0, recline: true, h: 0.44, out: { x, z: 7.6 } });
   return seats;
 }
 export const SEATS = buildSeats();

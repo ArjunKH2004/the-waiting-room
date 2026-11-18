@@ -19,7 +19,7 @@ const ANIMS = new Set(['idle', 'walk', 'sit']);
 let nextId = 1;
 
 class Lounge {
-  constructor(id) { this.id = id; this.players = new Map(); this.seats = new Map(); this.music = null; this.games = { chess: newChess(), ludo: newLudo() }; }
+  constructor(id) { this.id = id; this.players = new Map(); this.seats = new Map(); this.music = null; this.lightsOff = false; this.games = { chess: newChess(), ludo: newLudo() }; }
   get size() { return this.players.size; }
   send(msg, exceptId) {
     const data = JSON.stringify(msg);
@@ -42,6 +42,7 @@ export class World {
     this.musicLimiter = new RateLimiter({ windowMs: 10_000, max: 1 });
     this.typingLimiter = new RateLimiter({ windowMs: 2_000, max: 24 });
     this.gameLimiter = new RateLimiter({ windowMs: 2_000, max: 16 });
+    this.lightsLimiter = new RateLimiter({ windowMs: 5_000, max: 1 });
     this.noteLimiter = new RateLimiter({ windowMs: 2_000, max: 90 }); // key down + key up, fast playing
     this.timer = null; this.sweeper = null;
   }
@@ -52,7 +53,7 @@ export class World {
     if (this.timer) return;
     this.timer = setInterval(() => this.tick(), TICK_MS);
     this.sweeper = setInterval(() => {
-      this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep(); this.typingLimiter.sweep(); this.gameLimiter.sweep(); this.noteLimiter.sweep();
+      this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep(); this.typingLimiter.sweep(); this.gameLimiter.sweep(); this.lightsLimiter.sweep(); this.noteLimiter.sweep();
       // Drop connections that have gone silent (clients ping every 15 s).
       const now = Date.now();
       for (const l of this.lounges) for (const p of l.players.values()) {
@@ -119,6 +120,7 @@ export class World {
       visits: this.publicVisits(),
       music: lounge.music,
       games: lounge.games,
+      lightsOff: lounge.lightsOff,
     }));
     this.broadcastCounts();
     return p;
@@ -179,6 +181,7 @@ export class World {
       case 'typing': return this.onTyping(p, msg);
       case 'note': return this.onNote(p, msg);
       case 'game': return this.onGame(p, msg);
+      case 'lights': return this.onLights(p, msg);
       case 'cup': return this.onCup(p, msg);
       case 'profile': return this.onProfile(p, msg);
       case 'music': return this.onMusic(p, msg);
@@ -266,6 +269,15 @@ export class World {
     if (!Number.isInteger(n) || n < PIANO.low || n > PIANO.high) return;
     if (this.noteLimiter.take(p.visitorHash)) return;
     p.lounge.send({ t: 'note', id: p.id, n, on: on ? 1 : 0 }, p.id);
+  }
+
+  /** Someone asks LeanBean to turn the lounge lights off (or back on): for everyone here. */
+  onLights(p, { off }) {
+    const L = p.lounge;
+    if (!!off === L.lightsOff) return;
+    if (this.lightsLimiter.take(p.visitorHash)) return p.ws?.send(JSON.stringify({ t: 'notice', text: 'LeanBean just flipped the switch - give it a moment.' }));
+    L.lightsOff = !!off;
+    L.send({ t: 'lights', off: L.lightsOff, by: p.name || 'Someone' });
   }
 
   // ---------------------------------------------- board games

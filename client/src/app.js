@@ -41,7 +41,7 @@ const QUALITY_KEY = 'wr.quality.v2';
 
 /** How high a seat's cushion is (stools are tall; armchairs a little higher than benches). */
 const seatHeight = (seat) => (!seat ? 0.45 : seat.h ?? (seat.stool ? 0.75 : Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45));
-const seatLabel = (seat) => (seat.piano ? 'Play the piano' : seat.game ? `Sit down to play ${seat.game}` : seat.stool ? 'Sit at the counter' : 'Sit down');
+const seatLabel = (seat) => (seat.recline ? 'Lie back' : seat.piano ? 'Play the piano' : seat.game ? `Sit down to play ${seat.game}` : seat.stool ? 'Sit at the counter' : 'Sit down');
 
 export class App {
   constructor({ canvas, net, audio, clock, hud, timeZone = 'Asia/Kolkata' }) {
@@ -263,7 +263,7 @@ export class App {
     if (!hit) return null;
     const p = hit.point, s = this.self;
     let o = hit.object; while (o && !o.userData.interact) o = o.parent;
-    if (o?.userData.interact === 'talk') return { kind: 'talk', label: 'Talk to LeanBean (coffee, music)', point: p };
+    if (o?.userData.interact === 'talk') return { kind: 'talk', label: 'Talk to LeanBean (coffee, music, lights)', point: p };
     if (o?.userData.interact?.startsWith('game:')) {
       const game = o.userData.interact.slice(5);
       const mine = s.seat != null && SEATS[s.seat]?.game === game;
@@ -386,6 +386,7 @@ export class App {
     const on = (t, f) => n.addEventListener(t, (e) => f(e.detail));
     on('welcome', (m) => {
       this.selfId = m.id;
+      this.lightsOff = !!m.lightsOff;
       if (m.games) for (const [g, st] of Object.entries(m.games)) { this.games.setState(g, st); this.gamePanel.update(g, st); }
       const keep = new Set(m.players.map((p) => p.id));
       for (const id of [...this.players.keys()]) if (!keep.has(id)) this.removePlayer(id);
@@ -459,6 +460,12 @@ export class App {
       p.seat = m.seat;
       if (m.seat != null) { const s = SEATS[m.seat]; p.tx = p.x = s.x; p.tz = p.z = s.z; p.tr = s.yaw; }
       else if (m.x != null) { p.tx = m.x; p.tz = m.z; }
+    });
+    on('lights', (m) => {
+      this.lightsOff = !!m.off;
+      this.hud.notice(`${m.by} asked LeanBean to turn the lights ${m.off ? 'off' : 'back on'}.`);
+      this.audio.sfx('switch', this.heard(15.4, -9.6));
+      this.leanBean.lights?.(m.off);
     });
     on('game', (m) => {
       const before = this.games.state(m.g);
@@ -604,7 +611,7 @@ export class App {
     if (s.seat != null) return { kind: 'stand', label: SEATS[s.seat]?.piano ? 'Stop playing' : SEATS[s.seat]?.game ? 'Leave the table' : 'Stand up' };
     const d = (p) => Math.hypot(p.x - s.x, p.z - s.z);
     if (d({ x: POINTS.kiosk.x, z: POINTS.kiosk.z + 0.8 }) < 1.6) return { kind: 'kiosk', label: 'Leave a message' };
-    if (d(COFFEE_SPOT) < 2.4) return { kind: 'talk', label: 'Talk to LeanBean (coffee, music)' };
+    if (d(COFFEE_SPOT) < 2.4) return { kind: 'talk', label: 'Talk to LeanBean (coffee, music, lights)' };
     let best = null, bd = 1.5;
     for (const seat of SEATS) {
       if (this.seatsTaken.has(seat.id)) continue;
@@ -822,12 +829,19 @@ export class App {
     this.leanBean.update(dt, crowd);
     this.aircraft.update(now, this.clock, env, time);
 
-    // interior lighting follows the time of day
+    // Interior lighting: follows the daylight, fully on from 18:30 to 05:00 (in-game), and
+    // LeanBean can turn it off for the whole lounge (the coffee corner stays lit).
     const L = this.lounge.lights;
-    for (const p of L.points) p.intensity = 1.2 + env.lightsOn * 2.2;
-    L.strips.emissiveIntensity = 0.55 + env.lightsOn * 0.3;
-    L.lamps.emissiveIntensity = 0.3 + env.lightsOn * 0.6;
-    L.coffee.intensity = 1.2 + env.lightsOn * 2.5;
+    const wm = phase * 1440, ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+    const evening = Math.max(ramp(18 * 60, 18 * 60 + 30, wm), 1 - ramp(5 * 60, 5 * 60 + 30, wm)); // 18:00->18:30 up, 05:00->05:30 down
+    const night = Math.max(env.lightsOn, evening);
+    this.lightLevel = (this.lightLevel ?? 1) + ((this.lightsOff ? 0 : 1) - (this.lightLevel ?? 1)) * Math.min(1, dt * 2.5);
+    const on = this.lightLevel;
+    for (const p of L.points) p.intensity = (1.2 + night * 2.6) * (0.08 + 0.92 * on);
+    L.strips.emissiveIntensity = (0.55 + night * 0.45) * (0.06 + 0.94 * on);
+    L.downlights.emissiveIntensity = (0.35 + night * 1.6) * (0.05 + 0.95 * on);
+    L.lamps.emissiveIntensity = 0.3 + night * 0.6;
+    L.coffee.intensity = 1.2 + night * 2.5;
     this.lounge.glass.reflectMat.envMapIntensity = 0.04 + env.lightsOn * 0.75;
     this.lounge.glass.glassMat.opacity = 0.05 + env.lightsOn * 0.12;
     // Bloom is for lights at night; by day the whole sky is above the threshold and turns to haze.
@@ -854,7 +868,7 @@ export class App {
       s.avatar.root.position.set(s.x, 0, s.z);
       s.avatar.root.rotation.y = s.ry;
       const sAir = s.avatar.body.jumping;
-      s.avatar.update(dt, { speed: s.speed, sitting: !!seat, piano: !!seat?.piano, seatHeight: seatHeight(seat) });
+      s.avatar.update(dt, { speed: s.speed, sitting: !!seat, piano: !!seat?.piano, recline: !!seat?.recline, seatHeight: seatHeight(seat) });
       if (sAir && !s.avatar.body.jumping) this.audio.sfx('land');
       this.sendState(performance.now());
       // While the mouse is captured, the crosshair picks the target (a few times a second).
@@ -879,7 +893,7 @@ export class App {
       p.avatar.root.position.set(p.x, 0, p.z);
       p.avatar.root.rotation.y = p.ry;
       const pAir = p.avatar.body.jumping;
-      p.avatar.update(dt, { speed: seat ? 0 : p.speed, sitting: !!seat, piano: !!seat?.piano, seatHeight: seatHeight(seat) });
+      p.avatar.update(dt, { speed: seat ? 0 : p.speed, sitting: !!seat, piano: !!seat?.piano, recline: !!seat?.recline, seatHeight: seatHeight(seat) });
       if (pAir && !p.avatar.body.jumping) this.audio.sfx('land', this.heard(p.x, p.z));
     }
 

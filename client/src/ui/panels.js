@@ -231,7 +231,7 @@ export function setupSound(audio, { quality, setQuality, getQuality }) {
 }
 
 // ------------------------------------------------------------------ LeanBean
-export function setupLeanBean({ getMusicTrack, getCup, onCoffee, onTrack, isPaused, onTogglePause, MUSIC, formatStamp }) {
+export function setupLeanBean({ getMusicTrack, getCup, onCoffee, onTrack, isPaused, onTogglePause, isLightsOff = () => false, onToggleLights = () => {}, MUSIC, formatStamp }) {
   const dlg = $('leanbean');
   const LINES = ['What can I get you?', 'Take a seat, take your time. What will it be?', 'Coffee, or a song for the room?', 'Quiet tonight. Want me to put something on?'];
   return {
@@ -242,6 +242,8 @@ export function setupLeanBean({ getMusicTrack, getCup, onCoffee, onTrack, isPaus
       $('lb-coffee').onclick = () => { dlg.close(); onCoffee(); };
       $('lb-pause').textContent = isPaused() ? 'Resume the music' : 'Pause the music';
       $('lb-pause').onclick = () => { dlg.close(); onTogglePause(); };
+      $('lb-lights').textContent = isLightsOff() ? 'Turn the lights back on' : 'Turn the lights off';
+      $('lb-lights').onclick = () => { dlg.close(); onToggleLights(); };
       const cur = isPaused() ? -1 : getMusicTrack();
       $('lb-tracks').replaceChildren(...MUSIC.tracks.map((t, i) => {
         const b = el('button', { type: 'button' }, el('span', { textContent: t.title }), el('span', { className: 'stamp', textContent: formatStamp(t.start) }));

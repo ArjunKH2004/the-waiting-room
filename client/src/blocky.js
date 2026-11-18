@@ -1,6 +1,5 @@
 // Blocky (voxel) characters: a big cube head with a pixel-art face, a small boxy
 // body, mitten hands and chunky shoes. Everything is built and animated in code.
-
 import * as THREE from 'three';
 import { validateLook } from '../../shared/avatar.js';
 import {
@@ -233,8 +232,9 @@ export class BlockyBody {
   /** A note was played at the piano: one hand taps (low notes left hand, high right). */
   tapKey(side) { this.tap = this.tap || { [-1]: 0, [1]: 0 }; this.tap[side] = 1; }
 
-  update(dt, { speed = 0, sitting = false, seatHeight = 0.45, piano = false } = {}) {
+  update(dt, { speed = 0, sitting = false, seatHeight = 0.45, piano = false, recline = false } = {}) {
     this.sit += ((sitting ? 1 : 0) - this.sit) * Math.min(1, dt * 7);
+    this.lie = (this.lie || 0) + ((recline ? 1 : 0) - (this.lie || 0)) * Math.min(1, dt * 4);
     const s = this.sit;
     const walk = Math.min(1, speed / 2.2) * (1 - s);
     this.walkT += dt * (2 + speed * 3.4);
@@ -263,6 +263,16 @@ export class BlockyBody {
       }
     }
     if (this.tap) for (const k of [-1, 1]) this.tap[k] = Math.max(0, this.tap[k] - dt * 7);
+
+    // Lying back on a recliner: the body tips back with the chair (1 rad), legs up on the
+    // footrest, head tilted forward a little to look out, arms resting on the armrests.
+    const lie = this.lie;
+    if (lie > 0.001) {
+      this.hips.rotation.x = -1.0 * lie;
+      for (const L of this.legs) L.hip.rotation.x = -Math.PI / 2 * s + (1.0 - 0.22) * lie;
+      this.head.rotation.x += 0.45 * lie;
+      for (const A of this.arms) { A.sh.rotation.x = -0.15 * lie + A.sh.rotation.x * (1 - lie); A.sh.rotation.z = A.side * 0.18 * lie + A.sh.rotation.z * (1 - lie); }
+    } else this.hips.rotation.x = 0;
 
     // jump: simple ballistic hop of the whole body; arms up, legs tucked
     if (this.jumpV > 0 || this.jumpY > 0) {

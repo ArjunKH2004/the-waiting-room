@@ -881,6 +881,8 @@ export class AudioEngine {
         noise(0, 0.05, { type: 'bandpass', f0: 1100, q: 2.5, vol: 0.35, attack: 0.002 }); tone(520, 440, 0, 0.06, { vol: 0.14, attack: 0.002 }); break;
       case 'sit':    // cushion "fwump"
         noise(0, 0.22, { f0: 500, f1: 180, vol: 0.28, attack: 0.008 }); break;
+      case 'switch': // a chunky light switch
+        tone(1800, 1200, 0, 0.02, { type: 'square', vol: 0.06, attack: 0.001 }); noise(0, 0.04, { type: 'bandpass', f0: 2400, q: 2, vol: 0.25, attack: 0.001 }); break;
       case 'stand':  // a lighter shuffle up
         noise(0, 0.14, { f0: 700, f1: 1100, vol: 0.14, attack: 0.02 }); break;
       default: return;

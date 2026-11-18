@@ -222,10 +222,7 @@ export function buildLounge() {
   colliders.push([12, -12, 18.8, -8.95], [11.3, -11.2, 11.9, -10.6]);
 
   // ---------------------------------------------------------- gate desk & signs
-  const desk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 0.8), M.counter);
-  desk.position.set(14.5, 0.55, 6.6); desk.castShadow = desk.receiveShadow = true; group.add(desk);
-  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.05, 0.9), M.counterTop); deskTop.position.set(14.5, 1.12, 6.6); group.add(deskTop);
-  colliders.push([13.2, 6.1, 15.8, 7.1]);
+  // (the gate desk used to stand here; the recliners by the window replaced it)
   // Dot-matrix signs in a slim black housing, readable from both sides, hung from rods.
   const hangSign = (text, x, y, z, ry, h, color) => {
     const front = dotMatrixSign(text, h, { color });
@@ -289,13 +286,22 @@ export function buildLounge() {
 
   // ---------------------------------------------------------- interior lights
   const lights = [];
-  for (const [x, z] of [[-11, 2], [11, 2], [-6, -7], [6, -7], [0, 6]]) {
+  // Ceiling lights: the original five plus three more (games corner, recliners, right-hand side).
+  for (const [x, z] of [[-11, 2], [11, 2], [-6, -7], [6, -7], [0, 6], [-6, 1.2], [15.3, 5.6], [16.5, -2.5]]) {
     const l = new THREE.PointLight(0xfff0dc, 2, 24, 1); l.position.set(x, H - 0.6, z); group.add(l); lights.push(l);
+  }
+  // Round recessed downlights in the ceiling (just glowing discs; the light comes from the lights above).
+  const downlightMat = new THREE.MeshStandardMaterial({ color: 0xfff6e8, emissive: 0xfff1d8, emissiveIntensity: 1 });
+  const downGeo = new THREE.CircleGeometry(0.22, 24).rotateX(Math.PI / 2);
+  const rimGeo = new THREE.RingGeometry(0.22, 0.28, 24).rotateX(Math.PI / 2);
+  for (const x of [-16, -12, -8, -4, 0, 4, 8, 12, 16]) for (const z of [-8.5, -1.5, 5.5]) {
+    const d = new THREE.Mesh(downGeo, downlightMat); d.position.set(x + 2, H - 0.012, z); group.add(d);
+    const r = new THREE.Mesh(rimGeo, M.frame); r.position.set(x + 2, H - 0.011, z); group.add(r);
   }
 
   return {
     group, colliders, boards, piano, games, glass: { glassMat, reflectMat, reflect },
-    lights: { points: lights, coffee: coffeeLight, strips: M.lightStrip, lamps: lampMat },
+    lights: { points: lights, coffee: coffeeLight, strips: M.lightStrip, lamps: lampMat, downlights: downlightMat },
     clock: { hourHand, minHand }, kioskScreen: screen,
   };
 }
@@ -303,8 +309,9 @@ export function buildLounge() {
 function buildSeating(seats, M) {
   const meshes = [];
   const colliders = [];
-  const benches = seats.filter((s) => !s.stool && !s.piano && !s.game && Math.abs(s.yaw % Math.PI) < 0.01);
-  const armchairs = seats.filter((s) => !s.stool && !s.piano && !s.game && Math.abs(s.yaw % Math.PI) >= 0.01);
+  const benches = seats.filter((s) => !s.stool && !s.piano && !s.game && !s.recline && Math.abs(s.yaw % Math.PI) < 0.01);
+  const armchairs = seats.filter((s) => !s.stool && !s.piano && !s.game && !s.recline && Math.abs(s.yaw % Math.PI) >= 0.01);
+  const recliners = seats.filter((s) => s.recline);
   const stools = seats.filter((s) => s.stool);
 
   const cushionGeo = new THREE.BoxGeometry(0.56, 0.09, 0.5);
@@ -355,6 +362,25 @@ function buildSeating(seats, M) {
     g.traverse((o) => { o.castShadow = o.receiveShadow = true; });
     g.position.set(s.x, 0, s.z); g.rotation.y = s.yaw; meshes.push(g);
     colliders.push([s.x - 0.5, s.z - 0.5, s.x + 0.5, s.z + 0.5]);
+  }
+  // Recliners: a leather chair with the back tipped right back and the footrest up
+  // (the same angles as the lying pose, so whoever lies on one fits it).
+  const leather = new THREE.MeshStandardMaterial({ color: 0x6e4129, roughness: 0.55 });
+  const leatherDark = new THREE.MeshStandardMaterial({ color: 0x4a2b1b, roughness: 0.6 });
+  for (const s of recliners) {
+    const g = new THREE.Group();
+    const part = (w, h, d, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return m; };
+    part(0.74, 0.3, 0.72, leatherDark, 0, 0.15, -0.02);                       // base
+    part(0.62, 0.12, 0.64, leather, 0, 0.38, 0);                              // seat cushion
+    const back = new THREE.Group(); back.position.set(0, 0.42, -0.3); back.rotation.x = -1.0; g.add(back); // tipped back
+    const bk = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.15), leather); bk.position.set(0, 0.39, -0.06); back.add(bk);
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.1), leather); pillow.position.set(0, 0.74, 0.04); back.add(pillow);
+    part(0.6, 0.1, 0.5, leather, 0, 0.36, 0.56, -0.22);                       // footrest, raised
+    part(0.06, 0.26, 0.3, leatherDark, 0, 0.2, 0.42, 0);                      // footrest strut
+    for (const dx of [-0.37, 0.37]) part(0.1, 0.24, 0.72, leatherDark, dx, 0.42, -0.02); // armrests
+    g.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+    g.position.set(s.x, 0, s.z); g.rotation.y = s.yaw; meshes.push(g);
+    colliders.push([s.x - 0.42, s.z - 0.85, s.x + 0.42, s.z + 0.82]);
   }
   for (const s of stools) {
     const g = new THREE.Group();
