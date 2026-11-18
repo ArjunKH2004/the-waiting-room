@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The Waiting Room</title>
+  <meta name="description" content="Somewhere between where you are and where you want to be." />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="scene" aria-label="The airport waiting lounge, in 3D"></canvas>
+
+  <!-- Phones: the 3D lounge is desktop-only for now -->
+  <section id="phone-gate" class="screen" hidden>
+    <div class="intro-card">
+      <p class="eyebrow">Gate 0</p>
+      <h1>The Waiting Room</h1>
+      <p class="tagline">The phone version is still in progress.</p>
+      <p class="muted">Please open this page on a desktop or laptop computer to enter the lounge.</p>
+      <div class="intro-actions"><button id="phone-copy" class="primary">Copy the link</button></div>
+      <p id="phone-copied" class="fine" aria-live="polite"></p>
+      <div class="intro-credit">
+        <span class="muted">Made by</span> K H Arjun
+        <span class="intro-links">
+          <a href="https://kharjun.com" target="_blank" rel="noopener">kharjun.com</a>
+          <a href="https://www.instagram.com/a.rjunnn._/" target="_blank" rel="noopener">Instagram</a>
+          <a href="https://www.linkedin.com/in/kharjun/" target="_blank" rel="noopener">LinkedIn</a>
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Arrival: title, then the character creator -->
+  <section id="intro" class="screen">
+    <div class="intro-card">
+      <p class="eyebrow">Gate 0</p>
+      <h1>The Waiting Room</h1>
+      <p class="tagline">Somewhere between where you are and where you want to be.</p>
+      <p id="intro-status" class="muted" aria-live="polite"></p>
+      <div class="intro-actions">
+        <button id="intro-enter" class="primary" disabled>Create your character</button>
+        <button id="intro-return" class="ghost" hidden>Come in as before</button>
+      </div>
+      <p class="fine">Headphones help. Sound starts when you enter and can be turned off at any time.</p>
+      <div class="intro-credit">
+        <span class="muted">Made by</span> K H Arjun
+        <span class="intro-links">
+          <a href="https://kharjun.com" target="_blank" rel="noopener">kharjun.com</a>
+          <a href="https://www.instagram.com/a.rjunnn._/" target="_blank" rel="noopener">Instagram</a>
+          <a href="https://www.linkedin.com/in/kharjun/" target="_blank" rel="noopener">LinkedIn</a>
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <section id="avatar-editor" class="screen" hidden aria-labelledby="ae-title">
+    <div class="ae-card">
+      <div class="ae-preview-wrap">
+        <canvas id="ae-preview" aria-label="Preview of your character"></canvas>
+        <p class="muted ae-hint">Drag to turn</p>
+      </div>
+      <div class="ae-side">
+        <header>
+          <h2 id="ae-title">Who is waiting?</h2>
+          <p class="muted">Put together how you'd like to appear. You can change it later.</p>
+        </header>
+        <div id="ae-options" class="ae-options"></div>
+        <label class="field">Your name <span class="muted">(shown above you)</span>
+          <input id="ae-name" maxlength="24" autocomplete="off" spellcheck="false" required aria-describedby="ae-error" />
+        </label>
+        <p id="ae-error" class="error" role="alert"></p>
+        <div class="ae-actions">
+          <button type="button" id="ae-shuffle" class="ghost">Shuffle</button>
+          <button type="button" id="ae-cancel" class="ghost" hidden>Cancel</button>
+          <button type="button" id="ae-done" class="primary">Enter the lounge</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- In-world HUD -->
+  <div id="hud" hidden>
+    <div class="hud-top-left">
+      <div class="place">The Waiting Room</div>
+      <div><span id="hud-time">--:--</span> · <span id="hud-people" aria-live="polite"></span></div>
+      <div id="hud-conn" class="conn" aria-live="polite"></div>
+    </div>
+    <nav class="hud-top-right" aria-label="Lounge menu">
+      <button id="btn-archive" title="Browse every message left here (R)"><kbd>R</kbd>Archive</button>
+      <button id="btn-people" title="People in this lounge (P)"><kbd>P</kbd>People</button>
+      <button id="btn-face" title="Change how you look (L)"><kbd>L</kbd>Look</button>
+      <button id="btn-sound" title="Sound settings (M mutes)"><kbd>M</kbd>Sound</button>
+      <button id="btn-help" title="Controls (H)"><kbd>H</kbd>Help</button>
+      <button id="btn-leave" title="Leave the lounge">Leave</button>
+    </nav>
+    <div id="crosshair" class="crosshair" hidden aria-hidden="true"></div>
+    <div id="prompt" class="prompt" aria-live="polite" hidden></div>
+    <div id="caption" class="caption" aria-live="polite" hidden></div>
+    <div id="say-bubble" class="say-bubble" hidden>
+      <input id="say-input" maxlength="52" autocomplete="off" spellcheck="true" placeholder="Say something…" aria-label="Say something, up to 52 characters" />
+      <span id="say-count" class="say-count" aria-hidden="true">0/52</span>
+    </div>
+    <div class="hud-bottom-left">
+      <ol id="chat-log" aria-label="Recent conversation" aria-live="polite"></ol>
+      <form id="chat-form" autocomplete="off">
+        <input id="chat-input" maxlength="160" placeholder="Enter: chat box · C: speech bubble" aria-label="Say something to people nearby" />
+      </form>
+    </div>
+    <div class="hud-bottom-center" role="toolbar" aria-label="Gestures">
+      <button data-emote="wave" title="Wave (1)"><kbd>1</kbd>Wave</button>
+      <button data-emote="nod" title="Nod (2)"><kbd>2</kbd>Nod</button>
+      <button data-emote="shrug" title="Shrug (3)"><kbd>3</kbd>Shrug</button>
+      <button data-emote="sigh" title="Sigh (4)"><kbd>4</kbd>Sigh</button>
+      <button data-emote="dance" title="Dance (5)"><kbd>5</kbd>Dance</button>
+    </div>
+  </div>
+
+  <!-- Panels -->
+  <dialog id="kiosk" aria-labelledby="k-title">
+    <form method="dialog" class="panel" id="kiosk-form" novalidate>
+      <header><h2 id="k-title">Leave a message</h2><button class="close" value="cancel" aria-label="Close">×</button></header>
+      <div id="kiosk-write">
+        <p class="muted">For whoever waits here after you. It will be numbered, dated and kept. Please don't include contact details or anyone's private information.</p>
+        <label class="field">Your name
+          <input id="k-name" maxlength="24" autocomplete="off" />
+        </label>
+        <label class="check"><input type="checkbox" id="k-anon" /> Leave it anonymously</label>
+        <label class="field">Message
+          <textarea id="k-message" rows="4" maxlength="180" required></textarea>
+        </label>
+        <div class="counter"><span id="k-count">0</span> / 180</div>
+        <label class="hp" aria-hidden="true">Website <input id="k-website" tabindex="-1" autocomplete="off" /></label>
+        <p id="k-error" class="error" role="alert"></p>
+        <div class="row-end"><button type="button" id="k-preview" class="primary">Preview</button></div>
+      </div>
+      <div id="kiosk-preview" hidden>
+        <p class="muted">This is how it will appear on the board.</p>
+        <canvas id="k-flap" aria-describedby="k-preview-text"></canvas>
+        <p id="k-preview-text" class="sr-only"></p>
+        <p id="k-error2" class="error" role="alert"></p>
+        <div class="row-end">
+          <button type="button" id="k-edit" class="ghost">Edit</button>
+          <button type="button" id="k-submit" class="primary">Leave it here</button>
+        </div>
+      </div>
+      <div id="kiosk-done" hidden>
+        <p class="receipt-label">Recorded</p>
+        <p id="k-receipt" class="receipt"></p>
+        <p id="k-held" class="muted" hidden>Messages with links, numbers or certain words wait for a moderator before they appear on the board. Its number is already yours.</p>
+        <div class="row-end"><button value="cancel" class="primary">Close</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="archive" aria-labelledby="a-title">
+    <div class="panel wide">
+      <header>
+        <h2 id="a-title">Messages left here</h2>
+        <button class="close" id="a-close" aria-label="Close">×</button>
+      </header>
+      <div class="row a-tabs" role="tablist" aria-label="Order">
+        <button type="button" role="tab" data-tab="latest" aria-selected="true">Latest</button>
+        <button type="button" role="tab" data-tab="helpful" aria-selected="false">Most helpful</button>
+      </div>
+      <form id="a-jump" class="row">
+        <label class="field inline">Go to number <input id="a-serial" inputmode="numeric" pattern="[0-9]*" size="8" /></label>
+        <button class="ghost">Go</button>
+        <span id="a-stats" class="muted"></span>
+      </form>
+      <ol id="a-list" class="archive-list"></ol>
+      <div class="row-center"><button id="a-more" class="ghost">Older messages</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="people" aria-labelledby="p-title">
+    <div class="panel">
+      <header><h2 id="p-title">In this lounge</h2><button class="close" id="p-close" aria-label="Close">×</button></header>
+      <p class="muted">Muting hides someone's words from you only.</p>
+      <ul id="p-list" class="people-list"></ul>
+    </div>
+  </dialog>
+
+  <dialog id="sound" aria-labelledby="s-title">
+    <div class="panel">
+      <header><h2 id="s-title">Sound</h2><button class="close" id="s-close" aria-label="Close">×</button></header>
+      <label class="check"><input type="checkbox" id="s-muted" /> Mute everything (M)</label>
+      <label class="field">Volume <input type="range" id="s-master" min="0" max="1" step="0.05" /></label>
+      <label class="field">Ambience &amp; aircraft (room tone, wind, jets) <input type="range" id="s-ambience" min="0" max="1" step="0.05" /></label>
+      <label class="field">Chimes &amp; board <input type="range" id="s-effects" min="0" max="1" step="0.05" /></label>
+      <label class="field">Music <input type="range" id="s-music" min="0" max="1" step="0.05" /></label>
+      <label class="check"><input type="checkbox" id="s-flaps" /> Split-flap clicks</label>
+      <label class="check"><input type="checkbox" id="s-voice" /> Spoken announcements</label>
+      <h3>Display</h3>
+      <label class="check"><input type="checkbox" id="s-quality" /> High quality lighting (shadows, glow)</label>
+    </div>
+  </dialog>
+
+  <dialog id="help" aria-labelledby="h-title">
+    <div class="panel">
+      <header><h2 id="h-title">Getting around</h2><button class="close" id="h-close" aria-label="Close">×</button></header>
+      <dl class="keys">
+        <dt>Click</dt><dd>Capture the mouse - then just move it to look around</dd>
+        <dt>Esc</dt><dd>Show the mouse pointer (to use buttons). The camera keeps following it; any key or click hides it again</dd>
+        <dt>W A S D / arrows</dt><dd>Walk (relative to where you look)</dd>
+        <dt>Hold Shift</dt><dd>Run</dd>
+        <dt>Space</dt><dd>Jump</dd>
+        <dt>Hold middle mouse</dt><dd>Zoom in on what you're looking at</dd>
+        <dt>E or click</dt><dd>Sit / stand, use the kiosk, take a coffee, read the boards - whatever is in the middle of the screen or nearby</dd>
+        <dt>Scroll</dt><dd>Move the camera closer or further</dd>
+        <dt>C</dt><dd>Speech bubble: what you type appears above your head as you type it (52 characters). Enter finishes (it fades after a few seconds), Esc erases it</dd>
+        <dt>Enter</dt><dd>Talk in the chat box</dd>
+        <dt>1 – 5</dt><dd>Wave, nod, shrug, sigh, dance</dd>
+        <dt>R</dt><dd>Read the message archive</dd>
+        <dt>E at the counter</dt><dd>Talk to LeanBean: a coffee, or ask for a song / pause the music (for the whole lounge)</dd>
+        <dt>E at the piano</dt><dd>Sit and play - everyone nearby hears it. White keys Q–P and Z–/, black keys 2 3 5 6 7 9 0 and S D F H J L ; ' (I is middle C). Space is the sustain pedal, Esc gets up</dd>
+        <dt>P</dt><dd>People in this lounge</dd>
+        <dt>L</dt><dd>Change how you look</dd>
+        <dt>M</dt><dd>Mute / unmute (Sound button for settings)</dd>
+        <dt>H</dt><dd>This help</dd>
+        <dt>Ctrl + \</dt><dd>Hide / show the on-screen interface (Cmd + \ on a Mac)</dd>
+      </dl>
+      <p class="muted">There is nothing you need to do here. Stay as long as you like.</p>
+      <p><button type="button" class="link" data-open="credits">Credits</button></p>
+    </div>
+  </dialog>
+
+  <dialog id="leanbean" aria-labelledby="lb-title">
+    <div class="panel">
+      <header><h2 id="lb-title">LeanBean <span class="muted">· barista</span></h2><button class="close" id="lb-close" aria-label="Close">×</button></header>
+      <p id="lb-line" class="lb-line"></p>
+      <div class="row"><button type="button" id="lb-coffee" class="primary">Get a coffee</button><button type="button" id="lb-pause" class="ghost">Pause the music</button></div>
+      <h3>Ask LeanBean to play</h3>
+      <p class="muted lb-note">Everyone in this lounge hears the same song.</p>
+      <ol id="lb-tracks" class="lb-tracks"></ol>
+    </div>
+  </dialog>
+
+  <dialog id="credits" aria-labelledby="cr-title">
+    <div class="panel">
+      <header><h2 id="cr-title">Credits</h2><button class="close" id="cr-close" aria-label="Close">×</button></header>
+      <div class="creator">
+        <p class="creator-label">Made by</p>
+        <p class="creator-name">K H Arjun</p>
+        <p class="creator-links">
+          <a href="https://kharjun.com" target="_blank" rel="noopener">kharjun.com</a>
+          <a href="https://www.instagram.com/a.rjunnn._/" target="_blank" rel="noopener">Instagram</a>
+          <a href="https://www.linkedin.com/in/kharjun/" target="_blank" rel="noopener">LinkedIn</a>
+        </p>
+      </div>
+      <dl class="credits">
+        <dt>Characters</dt>
+        <dd>Blocky voxel characters with pixel-art faces, hair and clothes, made and animated in code for this project.</dd>
+        <dt>Sky</dt>
+        <dd>An AI-generated animated loop after Vincent van Gogh's <i>The Starry Night</i> (1889, public domain); shown in full at night and lightened through the day.</dd>
+        <dt>Aircraft</dt>
+        <dd><a href="https://opengameart.org/content/jet-airplane" target="_blank" rel="noopener">Jet airplane</a> by weirdybeardyman (OpenGameArt) - CC0 (public domain).</dd>
+        <dt>Houseplants</dt>
+        <dd><a href="https://quaternius.com/packs/ultimatehomeinterior.html" target="_blank" rel="noopener">Ultimate Home Interior</a> by Quaternius - CC0 (public domain).</dd>
+        <dt>Typeface</dt>
+        <dd><a href="https://github.com/github/mona-sans" target="_blank" rel="noopener">Mona Sans</a> by GitHub - SIL Open Font License 1.1.</dd>
+        <dt>Music</dt>
+        <dd>"Christmas music, but you're in an empty mall": a seasonal mix supplied by the project team.</dd>
+        <dt>Announcement chime</dt>
+        <dd>A recorded airport PA chime, supplied by the project team.</dd>
+        <dt>3D engine</dt>
+        <dd><a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> - MIT licence</dd>
+        <dt>Built with</dt>
+        <dd><a href="https://vite.dev" target="_blank" rel="noopener">Vite</a>, <a href="https://github.com/websockets/ws" target="_blank" rel="noopener">ws</a> and <a href="https://node-postgres.com" target="_blank" rel="noopener">node-postgres</a> (MIT), on <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a></dd>
+        <dt>Everything else</dt>
+        <dd>The lounge, aircraft, runway, split-flap boards and all sound are made in code for this project.</dd>
+        <dt>And</dt>
+        <dd>Everyone who waited here and left a message.</dd>
+      </dl>
+    </div>
+  </dialog>
+
+  <section id="farewell" class="screen" hidden>
+    <div class="intro-card">
+      <p class="tagline">Someone waited here before you.<br />Someone will wait here after you.</p>
+      <button id="farewell-back" class="ghost">Go back in</button>
+      <p class="fine"><button type="button" class="link" data-open="credits">Credits</button></p>
+    </div>
+  </section>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
