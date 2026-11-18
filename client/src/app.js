@@ -9,7 +9,7 @@ import { buildExterior } from './scene/exterior.js';
 import { buildDayCycle } from './scene/daycycle.js';
 import { buildAircraft } from './scene/aircraft.js';
 import { buildPeopleBoards, buildMessageBoard, buildMessageLists } from './scene/boards.js';
-import { Avatar } from './avatar.js';
+import { Avatar, GROUND_SHADOW, blobMat } from './avatar.js';
 import { buildChristmasTree, buildSnow } from './scene/festive.js';
 import { createLeanBean } from './npc.js';
 import { MUSIC, musicPosition, trackAt } from '../../shared/music.js';
@@ -717,6 +717,22 @@ export class App {
     s.avatar.root.visible = cam.position.distanceTo(target) > 0.7 && pitch > -0.55;
   }
 
+  /** Character ground shadows follow the sun: longer when it's low, gone soft and round at night. */
+  updateGroundShadows() {
+    const st = this.day.state, sun = this.day.sun;
+    const d = this._sunTmp ||= new THREE.Vector3();
+    d.copy(sun.position).sub(sun.target.position).normalize();
+    const horiz = Math.hypot(d.x, d.z);
+    if (st.sunElev > 0.02 && horiz > 1e-3) {
+      GROUND_SHADOW.dx = -d.x / horiz; GROUND_SHADOW.dz = -d.z / horiz; // away from the sun
+      GROUND_SHADOW.stretch = Math.min(1.4, (0.55 * horiz) / Math.max(d.y, 0.2)) * st.daylight;
+      blobMat.opacity = 0.14 + 0.16 * st.daylight;
+    } else {
+      GROUND_SHADOW.stretch = 0;
+      blobMat.opacity = 0.18;
+    }
+  }
+
   frame() {
     this.clockObj.update();
     const rawDt = this.clockObj.getDelta();
@@ -726,6 +742,7 @@ export class App {
     const now = this.net.now();
     const phase = this.debugPhase ?? dayPhase(now, this.clock); // debugPhase: console-only override for testing
     const env = this.day.update(phase, time);
+    this.updateGroundShadows();
     this.exterior.update(dt, env);
     this.tree.update(dt, env);
     this.snow.update(dt, env);
