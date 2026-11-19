@@ -947,6 +947,6 @@ export class App {
     }
     if (!this.envCaptured) { this.captureReflections(); this.envCaptured = true; }
     if (this.quality) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
-    this.tvScreen.update(dt, { visible: this.mode === 'lounge' && !document.body.classList.contains('options-open') && !document.querySelector('dialog[open]'), locked: !!this.isLocked?.() });
+    this.tvScreen.update(dt, { visible: this.mode === 'lounge', locked: !!this.isLocked?.() });
   }
 }

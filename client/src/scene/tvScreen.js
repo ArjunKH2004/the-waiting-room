@@ -67,7 +67,8 @@ export function createTvScreen({ camera, mesh, getVolume }) {
     // only draw it when it can be seen: in the lounge, in front of the camera, from the room side
     toTv.set(TV.x, TV.y, TV.z).sub(camera.position);
     camera.getWorldDirection(look);
-    const show = visible && !!iframe && toTv.length() < 24 && toTv.dot(look) > 0 && camera.position.x > TV.x + 0.2;
+    // drawn whenever it could be on screen (only skipped when the TV is behind the camera)
+    const show = visible && !!iframe && toTv.dot(look) > -0.5 * toTv.length();
     el.style.display = show ? '' : 'none';
     void locked;
     if (show) renderer.render(scene, camera);
