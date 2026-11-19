@@ -136,6 +136,27 @@ async function boot() {
   };
   $('farewell-back').onclick = () => { $('farewell').hidden = true; enter(); };
   window.addEventListener('pagehide', () => net.leave());
+
+  // A tab left in the background still counts as "in the lounge" (it keeps pinging), so
+  // after 3 minutes hidden we step out properly, and quietly come back when it's shown again.
+  const AWAY_MS = 3 * 60_000;
+  let hiddenTimer = 0, steppedOut = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearTimeout(hiddenTimer);
+      hiddenTimer = setTimeout(() => {
+        if (app.mode !== 'lounge' || net.status !== 'connected') return;
+        steppedOut = true; net.leave();
+      }, AWAY_MS);
+    } else {
+      clearTimeout(hiddenTimer);
+      if (steppedOut && app.mode === 'lounge') {
+        steppedOut = false;
+        net.connect({ name: profile?.name || '', look: profile?.look });
+        hud.notice('Welcome back - you stepped out while the tab was in the background.');
+      }
+    }
+  });
 }
 
 /** Phones get a "desktop only for now" screen instead of the 3D lounge (tablets and

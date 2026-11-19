@@ -345,3 +345,5 @@ body.ui-hidden #hud > #game-panel { visibility: visible; }
 .chat-tip b { font-weight: 400; }
 .chat-tip-sub { font-size: 13px; color: var(--ink-dim); margin-top: 6px; }
 @keyframes tip-in { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.chat-tip-line { font-size: 17px; color: #fff; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.chat-tip-line kbd { font-size: 15px; padding: 1px 8px; }

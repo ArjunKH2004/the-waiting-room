@@ -91,8 +91,10 @@ export function createHud({ onChat }) {
       const t = document.createElement('div'); t.className = 'chat-tip-text';
       const l1 = document.createElement('div'); l1.append(b, k, document.createTextNode(' to chat'));
       const l2 = document.createElement('div'); l2.className = 'chat-tip-sub'; l2.textContent = 'Your words appear above your head as you type. Enter opens the chat box.';
-      t.append(l1, l2); tipEl.append(t); hud.append(tipEl);
-      tipTimer = setTimeout(hideTip, 10_000);
+      const k2 = document.createElement('kbd'); k2.textContent = 'Esc';
+      const l3 = document.createElement('div'); l3.className = 'chat-tip-line'; l3.append('Press ', k2, ' for options - change how you look there');
+      t.append(l1, l2, l3); tipEl.append(t); hud.append(tipEl);
+      tipTimer = setTimeout(hideTip, 14_000);
     },
     hideTip,
     pianoPanel(show) {
