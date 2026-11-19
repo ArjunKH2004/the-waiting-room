@@ -124,8 +124,11 @@ export function buildLounge() {
     for (const s2 of [-1, 1]) box(L, DH, 0.3, corrWall, cx, DH / 2, DZ + s2 * (DW / 2 + 0.85));
     // end wall with a backlit sign
     box(0.3, DH, DW + 1.4, M.wall, wx - L - 0.15, DH / 2, DZ, { cast: false });
-    const endSign = dotMatrixSign('← GATES 1-12', 0.42, { color: '#f4c430' }); endSign.position.set(wx - L + 0.02, 2.2, DZ); endSign.rotation.y = Math.PI / 2; group.add(endSign);
-    box(0.06, 0.62, 2.3, M.black, wx - L + 0.01, 2.2, DZ, { cast: false });
+    // backlit sign on the end wall: a black housing sized to the text, the text just in front of it
+    const endSign = dotMatrixSign('← GATES 1-12', 0.42, { color: '#f4c430' });
+    const sw = (endSign.userData.width || 2.4) + 0.24;
+    box(0.06, 0.66, sw, M.black, wx - L + 0.03, 2.2, DZ, { cast: false }); // end wall face is at wx - L
+    endSign.position.set(wx - L + 0.075, 2.2, DZ); endSign.rotation.y = Math.PI / 2; group.add(endSign);
     for (let i = 0; i < 3; i++) box(1.8, 0.03, 0.18, M.lightStrip, wx - 1.8 - i * 2.8, DH - 0.02, DZ, { cast: false });
     // a little warm light so the corridor reads from the lounge
     const cl = new THREE.PointLight(0xffe2b8, 2.2, 10, 1.4); cl.position.set(wx - 4, DH - 0.5, DZ); group.add(cl);

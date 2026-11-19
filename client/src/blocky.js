@@ -234,7 +234,7 @@ export class BlockyBody {
   /** A note was played at the piano: one hand taps (low notes left hand, high right). */
   tapKey(side) { this.tap = this.tap || { [-1]: 0, [1]: 0 }; this.tap[side] = 1; }
 
-  update(dt, { speed = 0, sitting = false, seatHeight = 0.45, piano = false, recline = false } = {}) {
+  update(dt, { speed = 0, sitting = false, seatHeight = 0.45, piano = false, recline = false, wiggle = false } = {}) {
     this.sit += ((sitting ? 1 : 0) - this.sit) * Math.min(1, dt * 7);
     this.lie = (this.lie || 0) + ((recline ? 1 : 0) - (this.lie || 0)) * Math.min(1, dt * 4);
     const s = this.sit;
@@ -245,6 +245,11 @@ export class BlockyBody {
 
     // Legs swing as single blocks; when seated they point forward (doll-like sit).
     for (const L of this.legs) L.hip.rotation.x = (L.side > 0 ? sw : -sw) * 0.65 * walk + (-Math.PI / 2) * s;
+    // Sitting on a chair, sofa or stool: now and then the legs swing to and fro, out of step,
+    // like a kid on a big chair; then they rest a while.
+    this.wigT = (this.wigT ?? Math.random() * 20) + dt;
+    this.wigAmt = (this.wigAmt || 0) + (((wiggle && s > 0.9 && Math.sin(this.wigT * 0.42) > -0.15) ? 1 : 0) - (this.wigAmt || 0)) * Math.min(1, dt * 2.5);
+    if (this.wigAmt > 0.01) for (const L of this.legs) L.hip.rotation.x += Math.sin(this.wigT * 5.2 + (L.side > 0 ? 0 : Math.PI * 0.9)) * 0.32 * this.wigAmt;
     const standY = D.leg[1];
     const seatY = (seatHeight + 0.05) / SCALE;
     this.hips.position.y = standY * (1 - s) + seatY * s + Math.abs(Math.cos(this.walkT)) * 0.03 * walk;
@@ -285,6 +290,35 @@ export class BlockyBody {
       for (const L of this.legs) L.hip.rotation.x += (L.side > 0 ? -0.35 : 0.25) * air;
     }
     this.inner.position.y = this.jumpY;
+
+    // Idle: standing still for a while, characters fidget - look around, shift their weight,
+    // stretch, check the time, tap a foot. Each one a little differently.
+    const still = speed < 0.05 && s < 0.05 && !this.emote && !this.jumping && !piano;
+    this.idleFor = still ? (this.idleFor || 0) + dt : 0;
+    if (this.idleFor > 5) {
+      if (!this.idleKind || this.idleU > this.idleDur + 2.5) {
+        const kinds = ['look', 'sway', 'stretch', 'watch', 'tap', 'look', 'sway'];
+        this.idleKind = kinds[Math.floor(Math.random() * kinds.length)];
+        this.idleU = 0; this.idleDur = this.idleKind === 'stretch' ? 2.6 : this.idleKind === 'watch' ? 2.4 : 4;
+      }
+      this.idleU += dt;
+      const u = this.idleU, D2 = this.idleDur;
+      const e = Math.min(1, u * 2.5) * Math.min(1, Math.max(0, (D2 - u) * 2.5)); // ease in and out
+      const [Lf, R] = [this.arms[0], this.arms[1]];
+      switch (this.idleKind) {
+        case 'look': this.head.rotation.y = Math.sin(u * 1.4) * 0.65 * e; this.head.rotation.x += Math.sin(u * 0.7) * 0.06 * e; break;
+        case 'sway': this.hips.rotation.z = Math.sin(u * 1.6) * 0.06 * e; this.chest.rotation.z = -Math.sin(u * 1.6) * 0.04 * e; break;
+        case 'stretch':
+          for (const A of [Lf, R]) { A.sh.rotation.z = A.side * (0.06 + 2.75 * e); A.sh.rotation.x = A.sh.rotation.x * (1 - e); }
+          this.chest.rotation.x -= 0.12 * e; this.head.rotation.x -= 0.25 * e; break;
+        case 'watch': // left wrist up in front, head tips down to look at it
+          Lf.sh.rotation.x = -1.35 * e + Lf.sh.rotation.x * (1 - e); Lf.sh.rotation.z = -0.45 * e + Lf.sh.rotation.z * (1 - e);
+          this.head.rotation.x += 0.35 * e; this.head.rotation.y = 0.25 * e; break;
+        case 'tap': { const L = this.legs[1]; L.hip.rotation.x = -Math.max(0, Math.sin(u * 9)) * 0.22 * e; break; }
+      }
+    } else if (this.idleKind) {
+      this.idleKind = null; this.head.rotation.y = 0; this.hips.rotation.z = 0; this.chest.rotation.z = 0;
+    }
     if (this.emote) {
       this.emoteT += dt;
       const t = this.emoteT;

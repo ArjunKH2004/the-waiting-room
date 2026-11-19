@@ -96,7 +96,7 @@ export class World {
   }
 
   // -------------------------------------------------- connection lifecycle
-  attach(ws, { visitorHash, name, look, build = null }) {
+  attach(ws, { visitorHash, name, look, build = null, at = null }) {
     this.startTimers();
     let p = this.byVisitor.get(visitorHash);
     if (p) {
@@ -123,6 +123,12 @@ export class World {
         x: ROOM.spawn.x + (Math.random() - 0.5) * 1.2, z: ROOM.spawn.z + (Math.random() - 0.5) * 2, ry: Math.PI / 2,
         anim: 'idle', seat: null, cup: false, connected: true, dirty: true, lastMoveAt: Date.now(), since: Date.now(), lastSeen: Date.now(),
       };
+      // Coming back after the server lost track of us (a deploy, a long drop): carry on from
+      // where the page says we were, instead of starting over at the spawn point.
+      if (at && [at.x, at.z].every(Number.isFinite)) {
+        const w = clampWalk(at.x, at.z);
+        if (Math.hypot(w.x - at.x, w.z - at.z) < 0.5) { p.x = w.x; p.z = w.z; if (Number.isFinite(at.ry)) p.ry = at.ry; }
+      }
       lounge.players.set(p.id, p);
       this.recordArrival(p);
       this.byVisitor.set(visitorHash, p);

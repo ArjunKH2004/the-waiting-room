@@ -406,6 +406,8 @@ export class App {
   }
 
   bindNet() {
+    // When (re)connecting from inside the lounge, tell the server where we are.
+    this.net.where = () => (this.self && this.hadWelcome && this.mode === 'lounge' ? { x: +this.self.x.toFixed(2), z: +this.self.z.toFixed(2), ry: +this.self.ry.toFixed(2) } : null);
     const n = this.net;
     const on = (t, f) => n.addEventListener(t, (e) => f(e.detail));
     on('welcome', (m) => {
@@ -422,6 +424,7 @@ export class App {
         if (s.seat != null) { this.seatsTaken.set(s.seat, m.id); this.self.seat = s.seat; }
         // On reconnect the server remembers where we were; on first join use its spawn.
         if (!this.hadWelcome) { this.self.x = s.x; this.self.z = s.z; this.self.ry = s.ry; }
+        else if (Math.hypot(s.x - this.self.x, s.z - this.self.z) > 1.5) { this.self.x = s.x; this.self.z = s.z; } // the server's place wins if it differs a lot
         n.send({ t: 'cup', on: this.self.cup });
       }
       this.hadWelcome = true;
@@ -927,7 +930,7 @@ export class App {
       s.avatar.root.position.set(s.x, 0, s.z);
       s.avatar.root.rotation.y = s.ry;
       const sAir = s.avatar.body.jumping;
-      s.avatar.update(dt, { speed: s.speed, sitting: !!seat, piano: !!seat?.piano, recline: !!seat?.recline, seatHeight: seatHeight(seat) });
+      s.avatar.update(dt, { speed: s.speed, sitting: !!seat, piano: !!seat?.piano, recline: !!seat?.recline, wiggle: !!seat && !seat.piano && !seat.recline, seatHeight: seatHeight(seat) });
       if (sAir && !s.avatar.body.jumping) this.audio.sfx('land');
       this.sendState(performance.now());
       // While the mouse is captured, the crosshair picks the target (a few times a second).
@@ -952,7 +955,7 @@ export class App {
       p.avatar.root.position.set(p.x, 0, p.z);
       p.avatar.root.rotation.y = p.ry;
       const pAir = p.avatar.body.jumping;
-      p.avatar.update(dt, { speed: seat ? 0 : p.speed, sitting: !!seat, piano: !!seat?.piano, recline: !!seat?.recline, seatHeight: seatHeight(seat) });
+      p.avatar.update(dt, { speed: seat ? 0 : p.speed, sitting: !!seat, piano: !!seat?.piano, recline: !!seat?.recline, wiggle: !!seat && !seat.piano && !seat.recline, seatHeight: seatHeight(seat) });
       if (pAir && !p.avatar.body.jumping) this.audio.sfx('land', this.heard(p.x, p.z));
     }
 

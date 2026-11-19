@@ -32,7 +32,7 @@ export class Net extends EventTarget {
     this.setStatus(this.retry ? 'reconnecting' : 'connecting');
     const ws = this.ws = new WebSocket(wsUrl());
     ws.onopen = () => {
-      ws.send(JSON.stringify({ t: 'hello', token: visitorToken(), name: this.profile.name, look: this.profile.look, build: BUILD }));
+      ws.send(JSON.stringify({ t: 'hello', token: visitorToken(), name: this.profile.name, look: this.profile.look, build: BUILD, at: this.where?.() || undefined }));
       this.ping();
       clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => this.ping(), 15_000);
