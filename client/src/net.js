@@ -2,6 +2,9 @@
 // server clock synchronisation.
 import { wsUrl, visitorToken } from './api.js';
 
+/* global __BUILD_ID__ */
+const BUILD = typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev';
+
 export class Net extends EventTarget {
   constructor() {
     super();
@@ -29,7 +32,7 @@ export class Net extends EventTarget {
     this.setStatus(this.retry ? 'reconnecting' : 'connecting');
     const ws = this.ws = new WebSocket(wsUrl());
     ws.onopen = () => {
-      ws.send(JSON.stringify({ t: 'hello', token: visitorToken(), name: this.profile.name, look: this.profile.look }));
+      ws.send(JSON.stringify({ t: 'hello', token: visitorToken(), name: this.profile.name, look: this.profile.look, build: BUILD }));
       this.ping();
       clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => this.ping(), 15_000);

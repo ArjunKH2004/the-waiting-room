@@ -267,4 +267,18 @@ describe('multiplayer', () => {
     const roster = await until(() => [...A.inbox].reverse().find((m) => m.t === 'roster'), 20_000, 'a roster');
     assert.deepEqual(roster.ids, [wa.id]);
   });
+
+  test('pages from before auto-refresh are asked to refresh; current pages are not', async (t) => {
+    const s = await start({ SQLITE_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite') });
+    t.after(() => s.app.close());
+    const old = await connect(s, token(), 'Old');
+    await until(() => old.inbox.find((m) => m.t === 'welcome'));
+    assert.ok(old.inbox.some((m) => m.t === 'notice' && /refresh/.test(m.text)));
+    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`); const inbox = [];
+    ws.on('message', (d) => inbox.push(JSON.parse(d)));
+    await new Promise((r) => ws.on('open', r));
+    ws.send(JSON.stringify({ t: 'hello', token: token(), name: 'New', look: {}, build: '20261119abcd' }));
+    await until(() => inbox.find((m) => m.t === 'welcome'));
+    assert.ok(!inbox.some((m) => m.t === 'notice'));
+  });
 });

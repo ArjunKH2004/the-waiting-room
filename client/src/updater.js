@@ -7,7 +7,7 @@ import { assetUrl } from './api.js';
 /* global __BUILD_ID__ */
 const BUILD = typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev';
 
-export function watchForUpdates({ isBusy = () => false, notice = () => {} } = {}) {
+export function watchForUpdates({ isBusy = () => false, notice = () => {}, net = null } = {}) {
   if (BUILD === 'dev') return; // the dev server reloads on its own
   let pending = false, told = false;
   async function check() {
@@ -32,4 +32,11 @@ export function watchForUpdates({ isBusy = () => false, notice = () => {} } = {}
   setInterval(check, 60_000);
   setInterval(() => { if (pending) tryReload(); }, 5_000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  // A deploy restarts the game server: everyone reconnects. Check straight away then, and again
+  // a little later (the site's own files can finish publishing a minute after the server).
+  let wasDown = false;
+  net?.addEventListener('status', (e) => {
+    if (e.detail === 'reconnecting') wasDown = true;
+    if (e.detail === 'connected' && wasDown) { wasDown = false; check(); setTimeout(check, 30_000); setTimeout(check, 90_000); }
+  });
 }

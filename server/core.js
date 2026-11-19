@@ -221,7 +221,7 @@ export function createCore({ env, db, secret, log = console, announcerStore }) {
           if (!player) {
             if (msg.t !== 'hello' || !validToken(msg.token)) return ws.close(4000, 'bad hello');
             clearTimeout(helloTimer);
-            player = world.attach(ws, { visitorHash: visitorHash(msg.token), name: cleanText(msg.name, LIMITS.nameMax), look: msg.look });
+            player = world.attach(ws, { visitorHash: visitorHash(msg.token), name: cleanText(msg.name, LIMITS.nameMax), look: msg.look, build: typeof msg.build === 'string' ? msg.build.slice(0, 40) : null });
             return;
           }
           if (player.ws !== ws) return;

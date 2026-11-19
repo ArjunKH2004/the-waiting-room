@@ -13,7 +13,9 @@ import { parseYouTube } from '../shared/youtube.js';
 import { newLudo, ludoStart, ludoRoll, ludoMove, ludoLeave } from '../shared/ludo.js';
 
 const GRACE_MS = 12_000;          // keep a dropped visitor in place this long
-const SILENT_MS = 40_000;         // no message (clients ping every 15 s) for this long = gone
+const SILENT_MS = 40_000;
+const LEGACY_IDLE_MS = 5 * 60_000;  // an out-of-date page that hasn't moved for this long is let go
+const OLD_PAGE = 'The lounge has been updated - please refresh this page (Ctrl + Shift + R) to keep everything working.';         // no message (clients ping every 15 s) for this long = gone
 const TICK_MS = 100;              // state broadcast rate
 const MAX_SPEED = 6;              // m/s allowed (client walks at ~2.4)
 const ANIMS = new Set(['idle', 'walk', 'sit']);
@@ -63,6 +65,13 @@ export class World {
       for (const l of this.lounges) for (const p of [...l.players.values()]) {
         if (p.connected && p.ws && now - (p.lastSeen || now) > SILENT_MS) { try { p.ws.close(4002, 'timeout'); } catch {} this.detach(p, p.ws); }
         else if (!p.connected && p.awaySince && now - p.awaySince > GRACE_MS + 8_000) this.remove(p);
+        else if (p.legacy && p.connected && p.ws) {
+          // an out-of-date page: remind every couple of minutes; let it go once it has been idle a while
+          if (now - (p.lastMoveAt || now) > LEGACY_IDLE_MS) {
+            try { p.ws.send(JSON.stringify({ t: 'notice', text: 'You were away for a while on an old version of the lounge - refresh the page to come back in.' })); p.ws.send(JSON.stringify({ t: 'replaced' })); p.ws.close(4003, 'outdated'); } catch {}
+            this.detach(p, p.ws, { immediate: true });
+          } else if (now - (p.remindedAt || 0) > 120_000) { p.remindedAt = now; try { p.ws.send(JSON.stringify({ t: 'notice', text: OLD_PAGE })); } catch {} }
+        }
       }
       // Tell every lounge who is really there, so a browser that missed a 'leave' can tidy up.
       for (const l of this.lounges) l.send({ t: 'roster', ids: [...l.players.keys()] });
@@ -87,7 +96,7 @@ export class World {
   }
 
   // -------------------------------------------------- connection lifecycle
-  attach(ws, { visitorHash, name, look }) {
+  attach(ws, { visitorHash, name, look, build = null }) {
     this.startTimers();
     let p = this.byVisitor.get(visitorHash);
     if (p) {
@@ -119,6 +128,10 @@ export class World {
       this.byVisitor.set(visitorHash, p);
       lounge.send({ t: 'join', player: this.publicPlayer(p) }, p.id);
     }
+    // Pages from before auto-refresh existed don't say which build they are. They can't reload
+    // themselves, so ask the person to refresh; if nobody is there, the sweeper lets them go.
+    p.legacy = !build;
+    if (p.legacy) ws.send(JSON.stringify({ t: 'notice', text: OLD_PAGE }));
     const lounge = p.lounge;
     ws.send(JSON.stringify({
       t: 'welcome', id: p.id, lounge: lounge.id, capacity: LIMITS.roomCapacity, serverTime: Date.now(),

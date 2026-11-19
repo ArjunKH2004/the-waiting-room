@@ -159,7 +159,7 @@ async function boot() {
   $('farewell-back').onclick = () => { $('farewell').hidden = true; enter(); };
   window.addEventListener('pagehide', () => net.leave());
   // A new deploy reloads open pages (at a calm moment: not mid-game, mid-message or in a menu).
-  watchForUpdates({ isBusy: () => app.atGame?.() || app.atPiano?.() || document.body.classList.contains('options-open') || app.hud.bubbleOpen, notice: (t) => hud.notice(t) });
+  watchForUpdates({ isBusy: () => app.atGame?.() || app.atPiano?.() || document.body.classList.contains('options-open') || app.hud.bubbleOpen, notice: (t) => hud.notice(t), net });
 
   // A tab left in the background still counts as "in the lounge" (it keeps pinging), so
   // after 3 minutes hidden we step out properly, and quietly come back when it's shown again.
