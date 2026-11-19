@@ -33,10 +33,21 @@ export const OUTFIT_COLORS = [
 export const HATS = ['none', 'beanie', 'cap', 'bucket', 'tophat', 'hood', 'frog', 'headband', 'flower'];
 export const GLASSES = ['none', 'round', 'square', 'sunglasses'];
 export const EXTRAS = ['moustache', 'scarf', 'backpack', 'headphones', 'earrings', 'blush', 'freckles'];
+// Each accessory can have its own colour. 'auto' = its usual colour (most follow the outfit).
+export const ACCESSORY_COLORS = [
+  { id: 'auto', color: null }, { id: 'black', color: '#1d1e21' }, { id: 'white', color: '#ece8df' },
+  { id: 'grey', color: '#8a8d93' }, { id: 'red', color: '#c8463d' }, { id: 'orange', color: '#d9792e' },
+  { id: 'yellow', color: '#e2b53a' }, { id: 'green', color: '#3f8f4a' }, { id: 'teal', color: '#2f7f7a' },
+  { id: 'blue', color: '#3a64b0' }, { id: 'purple', color: '#6c4fa3' }, { id: 'pink', color: '#d9809c' },
+  { id: 'brown', color: '#6b4a33' }, { id: 'gold', color: '#c9a24a' },
+];
+/** Which accessories have a colour of their own (glasses: the frames). */
+export const COLOURABLE = ['hat', 'glasses', 'headphones', 'scarf', 'backpack', 'earrings'];
+export const accessoryHex = (look, key) => ACCESSORY_COLORS.find((c) => c.id === look.accColors?.[key])?.color || null;
 
 export const DEFAULT_LOOK = {
   skin: 'warm', eyes: 'ovals', brows: 'soft', mouth: 'soft', hair: 'short', hairColor: 'espresso',
-  outfit: 'hoodie', outfitColor: 'original', hat: 'none', glasses: 'none', extras: [],
+  outfit: 'hoodie', outfitColor: 'original', hat: 'none', glasses: 'none', extras: [], accColors: {},
 };
 
 const ids = (list) => list.map((x) => (typeof x === 'string' ? x : x.id));
@@ -48,8 +59,12 @@ export const LOOK_FIELDS = FIELDS;
 
 /** Returns a clean look: unknown fields dropped, invalid values replaced by defaults. */
 export function validateLook(input) {
-  const look = { ...DEFAULT_LOOK, extras: [] };
+  const look = { ...DEFAULT_LOOK, extras: [], accColors: {} };
   if (!input || typeof input !== 'object') return look;
+  if (input.accColors && typeof input.accColors === 'object') {
+    const okColour = ACCESSORY_COLORS.map((c) => c.id);
+    for (const k of COLOURABLE) if (okColour.includes(input.accColors[k]) && input.accColors[k] !== 'auto') look.accColors[k] = input.accColors[k];
+  }
   for (const [k, allowed] of Object.entries(FIELDS)) if (allowed.includes(input[k])) look[k] = input[k];
   if (Array.isArray(input.extras)) look.extras = [...new Set(input.extras.filter((e) => EXTRAS.includes(e)))].slice(0, EXTRAS.length);
   return look;

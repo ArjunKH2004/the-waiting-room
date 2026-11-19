@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Avatar } from '../avatar.js';
 import { drawPixelFace, FACE_ROWS } from '../pixelArt.js';
 import {
-  SKIN_TONES, EYES, BROWS, MOUTHS, HAIR, HAIR_COLORS, OUTFITS, OUTFIT_COLORS, HATS, GLASSES, EXTRAS,
+  SKIN_TONES, EYES, BROWS, MOUTHS, HAIR, HAIR_COLORS, OUTFITS, OUTFIT_COLORS, HATS, GLASSES, EXTRAS, ACCESSORY_COLORS, COLOURABLE,
   DEFAULT_LOOK, validateLook, randomLook,
 } from '../../../shared/avatar.js';
 
@@ -131,6 +131,30 @@ export function mountAvatarEditor({ canvas, root, initialLook = null, onChange =
       b.setAttribute('aria-pressed', String(on));
       b.onclick = () => apply({ extras: on ? look.extras.filter((x) => x !== id) : [...look.extras, id] });
       return b;
+    }));
+  });
+
+  // One colour per accessory you're wearing ('auto' = its usual colour).
+  const ACC_NAMES = { hat: 'Hat', glasses: 'Glasses frames', headphones: 'Headphones', scarf: 'Scarf', backpack: 'Backpack', earrings: 'Earrings' };
+  const wearing = (k) => (k === 'hat' ? look.hat !== 'none' : k === 'glasses' ? look.glasses !== 'none' : look.extras.includes(k));
+  group('Accessory colours', (row) => {
+    const worn = COLOURABLE.filter(wearing);
+    row.parentElement.hidden = !worn.length;
+    row.classList.add('ae-acc');
+    row.replaceChildren(...worn.map((k) => {
+      const line = document.createElement('div'); line.className = 'ae-acc-line';
+      const name = document.createElement('span'); name.className = 'ae-acc-name'; name.textContent = ACC_NAMES[k];
+      const sw = document.createElement('div'); sw.className = 'ae-row';
+      const cur = look.accColors?.[k] || 'auto';
+      sw.append(...ACCESSORY_COLORS.map((c) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'swatch' + (c.color ? '' : ' auto');
+        if (c.color) b.style.background = c.color; else b.textContent = 'A';
+        b.title = c.id === 'auto' ? 'Usual colour' : c.id; b.setAttribute('aria-label', `${ACC_NAMES[k]} colour ${c.id}`);
+        b.setAttribute('aria-pressed', String(cur === c.id));
+        b.onclick = () => apply({ accColors: { ...look.accColors, [k]: c.id } });
+        return b;
+      }));
+      line.append(name, sw); return line;
     }));
   });
 

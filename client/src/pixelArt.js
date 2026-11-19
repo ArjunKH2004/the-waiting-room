@@ -1,7 +1,7 @@
 // Pixel-art painting for the blocky characters: faces, hair shells and clothes are
 // painted on tiny canvases (16x16) and shown with nearest-neighbour filtering.
 import * as THREE from 'three';
-import { SKIN_TONES, HAIR_COLORS, OUTFITS, OUTFIT_COLORS } from '../../shared/avatar.js';
+import { SKIN_TONES, HAIR_COLORS, OUTFITS, OUTFIT_COLORS, accessoryHex } from '../../shared/avatar.js';
 
 export const N = 16;
 
@@ -106,7 +106,7 @@ export function drawPixelFace(look, seed = 7) {
   }
   if (ex.includes('moustache')) { const hc = hairHex(look); P.rect(5, 10, 6, 1, hc); P.px(4, 11, hc); P.px(11, 11, hc); }
   // glasses
-  const fr = look.glasses === 'sunglasses' ? '#15171a' : '#2a2420';
+  const fr = accessoryHex(look, 'glasses') || (look.glasses === 'sunglasses' ? '#15171a' : '#2a2420');
   if (look.glasses === 'round' || look.glasses === 'square') {
     for (const x of eyes) {
       if (look.glasses === 'square') { P.rect(x - 1, 5, 5, 1, fr); P.rect(x - 1, 9, 5, 1, fr); P.rect(x - 1, 5, 1, 5, fr); P.rect(x + 3, 5, 1, 5, fr); }

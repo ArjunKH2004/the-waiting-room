@@ -1,7 +1,7 @@
 // Blocky (voxel) characters: a big cube head with a pixel-art face, a small boxy
 // body, mitten hands and chunky shoes. Everything is built and animated in code.
 import * as THREE from 'three';
-import { validateLook } from '../../shared/avatar.js';
+import { validateLook, accessoryHex } from '../../shared/avatar.js';
 import {
   N, pix, pixelTexture, shade, skinHex, hairHex, outfitColors, drawPixelFace, hairMasks, hairFaceCanvas,
   paintOutfit, limbCanvas,
@@ -117,7 +117,8 @@ export class BlockyBody {
       const k = 1 / SCALE; // world -> head-local units
       const top = (hb.max.y - origin.y) * k, side = Math.max(hw / 2, Math.max(hb.max.x - origin.x, origin.x - hb.min.x) * k);
       const o2 = outfitColors(look);
-      const hm = solid('#26282c', seedBase + 40, 0.06), cupM = solid(look.outfitColor === 'original' ? '#d65a4a' : o2.main, seedBase + 41, 0.08);
+      const hpC = accessoryHex(look, 'headphones');
+      const hm = solid(hpC ? shade(hpC, 0.45) : '#26282c', seedBase + 40, 0.06), cupM = solid(hpC || (look.outfitColor === 'original' ? '#d65a4a' : o2.main), seedBase + 41, 0.08);
       const bandY = top + 0.025, cupY = hh * 0.5, sx = side + 0.04;
       box([sx * 2 + 0.06, 0.05, 0.09], hm, this.head, [0, bandY, 0]);
       for (const s of [-1, 1]) {
@@ -129,7 +130,8 @@ export class BlockyBody {
 
     // ---------- hats
     const { main, dark } = outfitColors(look);
-    const hatC = look.outfitColor === 'original' ? '#c9a24a' : main;
+    const hatPick = accessoryHex(look, 'hat');
+    const hatC = hatPick || (look.outfitColor === 'original' ? '#c9a24a' : main);
     const hatMat = (hex, seed) => solid(hex, seedBase + seed, 0.08);
     const T = hh * 1.0;
     switch (look.hat) {
@@ -150,13 +152,13 @@ export class BlockyBody {
         break;
       }
       case 'tophat': {
-        box([hw * 1.25, 0.04, hd * 1.25], hatMat('#1d1e21', 27), this.head, [0, T + 0.02, 0]);
-        box([hw * 0.72, hh * 0.7, hd * 0.72], hatMat('#24262a', 28), this.head, [0, T + hh * 0.37, 0]);
+        box([hw * 1.25, 0.04, hd * 1.25], hatMat(hatPick ? shade(hatPick, 0.8) : '#1d1e21', 27), this.head, [0, T + 0.02, 0]);
+        box([hw * 0.72, hh * 0.7, hd * 0.72], hatMat(hatPick || '#24262a', 28), this.head, [0, T + hh * 0.37, 0]);
         box([hw * 0.74, hh * 0.1, hd * 0.74], hatMat('#a83b3b', 29), this.head, [0, T + hh * 0.1, 0]);
         break;
       }
       case 'hood': case 'frog': {
-        const c = look.hat === 'frog' ? '#3fae4a' : hatC;
+        const c = look.hat === 'frog' ? hatPick || '#3fae4a' : hatC;
         const m = hatMat(c, 30);
         const t = 0.06;
         box([hw + 2 * t + 0.02, t, hd + t + 0.02], m, this.head, [0, T + t / 2 + 0.01, -t / 2]);           // top
@@ -164,7 +166,7 @@ export class BlockyBody {
         for (const s of [-1, 1]) box([t, hh * 0.9, hd + t], m, this.head, [s * (hw / 2 + t / 2 + 0.01), hh * 0.55, -t / 2]);
         box([hw + 2 * t + 0.02, t * 1.2, t * 1.3], hatMat(shade(c, 0.8), 31), this.head, [0, T - 0.01, hd / 2 + t * 0.2]); // brim edge
         if (look.hat === 'frog') {
-          const eye = pix(N, N, 5); eye.fill('#3fae4a', 0.06); eye.rect(3, 4, 10, 9, '#fbfaf5'); eye.rect(6, 6, 5, 6, '#15171a'); eye.rect(6, 6, 2, 2, '#ffffff');
+          const eye = pix(N, N, 5); eye.fill(c, 0.06); eye.rect(3, 4, 10, 9, '#fbfaf5'); eye.rect(6, 6, 5, 6, '#15171a'); eye.rect(6, 6, 2, 2, '#ffffff');
           const eyeMat = mat({ map: tex(eye.c) });
           for (const s of [-1, 1]) box([0.2, 0.18, 0.18], [m, m, m, m, eyeMat, m], this.head, [s * hw * 0.3, T + 0.13, hd * 0.12]);
         } else {
@@ -174,7 +176,7 @@ export class BlockyBody {
       }
       case 'headband': box([hw * 1.08, hh * 0.1, hd * 1.08], hatMat(hatC, 32), this.head, [0, hh * 0.78, 0]); break;
       case 'flower': {
-        const petal = hatMat('#e88aa6', 33);
+        const petal = hatMat(hatPick || '#e88aa6', 33);
         box([0.12, 0.12, 0.06], petal, this.head, [hw * 0.36, T - hh * 0.08, hd / 2 + 0.03]);
         box([0.05, 0.05, 0.03], hatMat('#f2c94c', 34), this.head, [hw * 0.36, T - hh * 0.08, hd / 2 + 0.07]);
         box([0.08, 0.05, 0.04], hatMat('#4f8f3f', 35), this.head, [hw * 0.36 - 0.08, T - hh * 0.14, hd / 2 + 0.03]);
@@ -184,14 +186,14 @@ export class BlockyBody {
 
     // ---------- extras
     const ex = look.extras;
-    if (ex.includes('earrings')) for (const s of [-1, 1]) box([0.04, 0.06, 0.04], hatMat('#d8b26a', 42), this.head, [s * (hw / 2 + 0.02), hh * 0.32, 0.02]);
+    if (ex.includes('earrings')) for (const s of [-1, 1]) box([0.04, 0.06, 0.04], hatMat(accessoryHex(look, 'earrings') || '#d8b26a', 42), this.head, [s * (hw / 2 + 0.02), hh * 0.32, 0.02]);
     if (ex.includes('scarf')) {
-      const sc = hatMat(look.outfitColor === 'original' ? '#c9a24a' : shade(main, 1.3), 43);
+      const sc = hatMat(accessoryHex(look, 'scarf') || (look.outfitColor === 'original' ? '#c9a24a' : shade(main, 1.3)), 43);
       box([tw + 0.06, 0.09, td + 0.06], sc, this.chest, [0, th - 0.02, 0]);
       box([0.09, 0.2, 0.05], sc, this.chest, [-tw * 0.22, th - 0.14, td / 2 + 0.04]);
     }
     if (ex.includes('backpack')) {
-      const bp = hatMat(look.outfitColor === 'original' ? '#6b4a33' : dark, 44);
+      const bp = hatMat(accessoryHex(look, 'backpack') || (look.outfitColor === 'original' ? '#6b4a33' : dark), 44);
       box([tw * 0.8, th * 0.85, 0.14], bp, this.chest, [0, th * 0.5, -td / 2 - 0.07]);
       box([tw * 0.6, th * 0.3, 0.05], hatMat('#2b2d31', 45), this.chest, [0, th * 0.3, -td / 2 - 0.16]);
       for (const s of [-1, 1]) box([0.04, th * 0.9, 0.02], bp, this.chest, [s * tw * 0.28, th * 0.5, td / 2 + 0.01]);

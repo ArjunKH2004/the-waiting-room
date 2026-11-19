@@ -24,6 +24,15 @@ export function createTvScreen({ camera, mesh, getVolume }) {
   scene.add(obj);
 
   let iframe = null, current = null, lastVol = -1, volT = 0;
+  // A see-through window in the 3D scene, exactly where the screen is: the player sits *behind*
+  // the canvas and shows through it, so people walking in front of the TV hide it properly.
+  const hole = new THREE.Mesh(new THREE.PlaneGeometry(TV.w, TV.h), new THREE.MeshBasicMaterial({
+    color: 0x000000, fog: false, toneMapped: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+    blendSrc: THREE.ZeroFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor,
+  }));
+  hole.position.z = 0.064; hole.visible = false; hole.raycast = () => {};
+  mesh.add(hole);
   const screenMat = mesh.userData.screenMat, led = mesh.userData.led;
 
   function command(func, args = []) {
@@ -36,7 +45,7 @@ export function createTvScreen({ camera, mesh, getVolume }) {
     const key = off ? 'off' : tv ? `${tv.id}:${tv.startedAt}` : 'default';
     if (key === current) return;
     current = key;
-    box.replaceChildren(); iframe = null; lastVol = -1;
+    box.replaceChildren(); iframe = null; lastVol = -1; hole.visible = false;
     screenMat.color.setHex(off ? 0x050607 : 0x101418);
     led.material.color.setHex(off ? 0xff3b30 : 0x38d26a);
     if (off) return;
@@ -50,7 +59,7 @@ export function createTvScreen({ camera, mesh, getVolume }) {
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
     iframe.title = 'Lounge TV';
     iframe.addEventListener('load', () => { lastVol = -1; });
-    box.append(iframe);
+    box.append(iframe); hole.visible = true;
   }
 
   const toTv = new THREE.Vector3(), look = new THREE.Vector3();
@@ -60,8 +69,7 @@ export function createTvScreen({ camera, mesh, getVolume }) {
     camera.getWorldDirection(look);
     const show = visible && !!iframe && toTv.length() < 24 && toTv.dot(look) > 0 && camera.position.x > TV.x + 0.2;
     el.style.display = show ? '' : 'none';
-    el.style.pointerEvents = 'none';
-    box.style.pointerEvents = locked ? 'none' : 'auto';
+    void locked;
     if (show) renderer.render(scene, camera);
     // volume by distance (and the master / mute settings), sent a few times a second
     volT -= dt;

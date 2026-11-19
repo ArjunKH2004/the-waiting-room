@@ -69,7 +69,8 @@ export class App {
 
   // ------------------------------------------------------------ setup
   initRenderer() {
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
+    // alpha: the TV screen is a see-through window onto the YouTube player behind the canvas
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NeutralToneMapping; // keeps painted colours (sky video, signage) true
     r.shadowMap.type = THREE.PCFShadowMap;
@@ -79,6 +80,9 @@ export class App {
     this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.5, 1.0);
+    // The glow adds light but must not fill in the TV's see-through window: keep the alpha as it is.
+    const bm = this.bloom.blendMaterial;
+    if (bm) Object.assign(bm, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.applyQuality();

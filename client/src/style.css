@@ -349,6 +349,15 @@ body.ui-hidden #hud > #game-panel { visibility: visible; }
 .chat-tip-line kbd { font-size: 15px; padding: 1px 8px; }
 
 /* Lounge TV: the YouTube player laid over the 3D screen (under the HUD). */
-#tv-layer { position: fixed !important; inset: 0; z-index: 1; pointer-events: none; }
+/* behind the 3D canvas, which leaves a see-through window where the TV screen is */
+#tv-layer { position: fixed !important; inset: 0; z-index: 0; pointer-events: none; }
+#scene { z-index: 1; }
 .tv-box { background: #000; overflow: hidden; }
 .tv-box iframe { width: 100%; height: 100%; border: 0; display: block; }
+
+/* Accessory colours (one row of swatches per accessory you're wearing) */
+.ae-row.ae-acc { flex-direction: column; gap: 8px; }
+.ae-acc-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ae-acc-name { min-width: 7.5em; font-size: 13px; color: var(--ink-dim); }
+.ae-row .swatch.auto { font: 600 11px var(--mono); color: var(--ink); background: rgba(236,230,218,0.08); }
+.ae-row .swatch.auto[aria-pressed="true"] { background: rgba(236,230,218,0.18); }
