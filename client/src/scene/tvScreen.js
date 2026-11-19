@@ -76,7 +76,7 @@ export function createTvScreen({ camera, mesh, getVolume }) {
     if (iframe && volT <= 0) {
       volT = 0.4;
       const d = Math.hypot(camera.position.x - TV.x, camera.position.z - TV.z);
-      const v = muted ? 0 : Math.round(Math.max(0, Math.min(1, 1.15 / (1 + (d / 6) ** 2))) * getVolume() * 100);
+      const v = muted ? 0 : Math.round(Math.max(0, Math.min(1, 1.15 / (1 + (d / 6) ** 2))) * getVolume() * 10);
       if (Math.abs(v - lastVol) >= 2 || lastVol < 0) { command('setVolume', [v]); if (v === 0) command('mute'); else command('unMute'); lastVol = v; }
     }
   }
