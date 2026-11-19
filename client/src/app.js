@@ -420,6 +420,14 @@ export class App {
       if (isNew) this.audio.joinChime();
     });
     on('leave', (m) => { this.removePlayer(m.id); this.hud.peopleChanged(); });
+    // Every 15 s the server lists who is really here: drop anyone we missed the 'leave' for.
+    on('roster', (m) => {
+      const here = new Set(m.ids);
+      let changed = false;
+      for (const id of [...this.players.keys()]) if (!here.has(id)) { this.removePlayer(id); changed = true; }
+      for (const [sid, pid] of [...this.seatsTaken]) if (pid !== this.selfId && !here.has(pid)) this.seatsTaken.delete(sid);
+      if (changed) this.hud.peopleChanged();
+    });
     on('away', (m) => { const p = this.players.get(m.id); if (p) p.away = m.away; });
     on('count', (m) => this.hud.setCounts(m.lounge, m.total));
     on('states', (m) => {

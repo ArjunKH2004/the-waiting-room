@@ -251,4 +251,16 @@ describe('multiplayer', () => {
     const left = await until(() => { const l = ludo(people[0]); return l && l.players.length === 2 && l; });
     assert.deepEqual(left.players, [0, 1]); assert.equal(left.host, 1);
   });
+
+  test('a visitor who drops out vanishes for everyone; the roster lists who is really here', async (t) => {
+    const s = await start({ SQLITE_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite') });
+    t.after(() => s.app.close());
+    const A = await connect(s, token(), 'Ann'); const wa = await until(() => A.inbox.find((m) => m.t === 'welcome'));
+    const B = await connect(s, token(), 'Ben'); const wb = await until(() => B.inbox.find((m) => m.t === 'welcome'));
+    B.ws.terminate(); // no goodbye
+    await until(() => A.inbox.find((m) => m.t === 'away' && m.id === wb.id));
+    await until(() => A.inbox.find((m) => m.t === 'leave' && m.id === wb.id), 20_000, 'leave after the grace period');
+    const roster = await until(() => [...A.inbox].reverse().find((m) => m.t === 'roster'), 20_000, 'a roster');
+    assert.deepEqual(roster.ids, [wa.id]);
+  });
 });

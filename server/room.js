@@ -12,6 +12,7 @@ import { newChess, chessMove } from '../shared/chess.js';
 import { newLudo, ludoStart, ludoRoll, ludoMove, ludoLeave } from '../shared/ludo.js';
 
 const GRACE_MS = 12_000;          // keep a dropped visitor in place this long
+const SILENT_MS = 40_000;         // no message (clients ping every 15 s) for this long = gone
 const TICK_MS = 100;              // state broadcast rate
 const MAX_SPEED = 6;              // m/s allowed (client walks at ~2.4)
 const ANIMS = new Set(['idle', 'walk', 'sit']);
@@ -54,12 +55,16 @@ export class World {
     this.timer = setInterval(() => this.tick(), TICK_MS);
     this.sweeper = setInterval(() => {
       this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep(); this.typingLimiter.sweep(); this.gameLimiter.sweep(); this.lightsLimiter.sweep(); this.noteLimiter.sweep();
-      // Drop connections that have gone silent (clients ping every 15 s).
+      // Drop connections that have gone silent (clients ping every 15 s), and clear out
+      // anyone whose grace period somehow never ended (a backstop for lost timers).
       const now = Date.now();
-      for (const l of this.lounges) for (const p of l.players.values()) {
-        if (p.connected && p.ws && now - (p.lastSeen || now) > 60_000) { try { p.ws.close(4002, 'timeout'); } catch {} this.detach(p, p.ws); }
+      for (const l of this.lounges) for (const p of [...l.players.values()]) {
+        if (p.connected && p.ws && now - (p.lastSeen || now) > SILENT_MS) { try { p.ws.close(4002, 'timeout'); } catch {} this.detach(p, p.ws); }
+        else if (!p.connected && p.awaySince && now - p.awaySince > GRACE_MS + 8_000) this.remove(p);
       }
-    }, 20_000);
+      // Tell every lounge who is really there, so a browser that missed a 'leave' can tidy up.
+      for (const l of this.lounges) l.send({ t: 'roster', ids: [...l.players.keys()] });
+    }, 15_000);
   }
   stopTimersIfIdle() {
     if (this.counts().total > 0 || [...this.byVisitor.values()].some((p) => p.graceTimer)) return;
@@ -91,6 +96,7 @@ export class World {
       }
       p.ws = ws;
       p.connected = true;
+      p.awaySince = null;
       p.lastSeen = Date.now();
       if (name) p.name = name;
       if (look !== undefined) p.look = validateLook(look);
@@ -130,6 +136,7 @@ export class World {
     if (p.ws !== ws) return; // an older socket that was replaced
     p.connected = false;
     p.ws = null;
+    p.awaySince = Date.now();
     if (immediate) return this.remove(p);
     p.lounge.send({ t: 'away', id: p.id, away: true });
     p.graceTimer = setTimeout(() => this.remove(p), GRACE_MS);
@@ -137,9 +144,12 @@ export class World {
 
   remove(p) {
     if (p.graceTimer) clearTimeout(p.graceTimer);
-    if (p.visitId) this.db.endVisit(p.visitId).then(() => this.refreshVisits()).catch((e) => this.log.error?.(e));
+    p.graceTimer = null;
     const lounge = p.lounge;
-    if (p.seat != null) { const was = p.seat; lounge.seats.delete(was); this.leftGameSeat(lounge, was); }
+    if (!lounge.players.has(p.id)) return; // already gone
+    // The visitor always leaves, even if tidying up after them fails.
+    try { if (p.visitId) this.db.endVisit(p.visitId).then(() => this.refreshVisits()).catch((e) => this.log.error?.(e)); } catch (e) { this.log.error?.(e); }
+    if (p.seat != null) { const was = p.seat; lounge.seats.delete(was); try { this.leftGameSeat(lounge, was); } catch (e) { this.log.error?.(e); } }
     lounge.players.delete(p.id);
     if (this.byVisitor.get(p.visitorHash) === p) this.byVisitor.delete(p.visitorHash);
     lounge.send({ t: 'leave', id: p.id });
