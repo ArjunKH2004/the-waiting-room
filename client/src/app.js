@@ -883,7 +883,8 @@ export class App {
     if (this.self && this.mode === 'lounge') crowd.push({ id: this.selfId || 'me', x: this.self.x, z: this.self.z, name: this.selfName, self: true });
     if (this.mode === 'lounge') for (const p of this.players.values()) crowd.push({ id: p.id, x: p.x, z: p.z, name: p.name, self: false });
     this.leanBean.update(dt, crowd);
-    this.lounge.updateDoors(dt, crowd);
+    const doorMove = this.lounge.updateDoors(dt, crowd);
+    if (doorMove && this.mode === 'lounge') this.audio.door(doorMove === 'open', this.heard(this.lounge.door.x, this.lounge.door.z));
     this.aircraft.update(now, this.clock, env, time);
 
     // Interior lighting: follows the daylight, fully on from 18:30 to 05:00 (in-game), and

@@ -99,6 +99,13 @@ export class AudioEngine {
         console.warn('[Audio] PA chime unavailable, using synthesised chime:', err);
       });
 
+    // The arrivals doors (recorded sounds).
+    this.doorBufs = {};
+    for (const [k, f] of [['open', 'door-open'], ['close', 'door-close']]) {
+      fetch(assetUrl(`/sounds/${f}.mp3`)).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? ctx.decodeAudioData(b) : null))
+        .then((buf) => { if (buf) this.doorBufs[k] = buf; }).catch(() => {});
+    }
+
     // Room tone and ventilation.
     const room = this.loop(this.noise);
 
@@ -888,6 +895,18 @@ export class AudioEngine {
       default: return;
     }
     setTimeout(() => { try { out.disconnect(); } catch {} }, 1500);
+  }
+
+  /** The arrivals doors sliding open or shut. gain/pan: how it's heard from here. */
+  door(open, { gain = 1, pan = 0 } = {}) {
+    const buf = this.doorBufs?.[open ? 'open' : 'close'];
+    if (!this.ctx || !buf || this.settings.muted || gain <= 0.02) return;
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const g = this.ctx.createGain(); g.gain.value = 0.5 * gain; // door sounds at 50%
+    let node = src.connect(g);
+    if (this.ctx.createStereoPanner) { const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); node = node.connect(p); }
+    node.connect(this.fxBus);
+    src.start();
   }
 
   /** Coffee machine sound. */

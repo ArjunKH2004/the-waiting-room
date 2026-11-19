@@ -106,7 +106,7 @@ export function buildLounge() {
     leaf.userData = { closedZ: DZ + s2 * DW / 4, openZ: DZ + s2 * (DW / 4 + DW / 2 - 0.12) };
     group.add(leaf); doorLeaves.push(leaf);
   }
-  let doorOpen = 0;
+  let doorOpen = 0, doorWant = false;
   // entrance mat
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(1.6, DW - 0.4), new THREE.MeshStandardMaterial({ color: 0x2b2420, roughness: 1 }));
   mat.rotation.x = -Math.PI / 2; mat.position.set(wx + 0.95, 0.012, DZ); mat.receiveShadow = true; group.add(mat);
@@ -392,13 +392,16 @@ export function buildLounge() {
     group, colliders, boards, piano, games, tv, glass: { glassMat, reflectMat, reflect },
     lights: { points: lights, coffee: coffeeLight, strips: M.lightStrip, lamps: lampMat, downlights: downlightMat, ceiling: M.ceiling, fill },
     clock: { hourHand, minHand }, kioskScreen: screen,
-    /** Slide the entrance doors open while anyone is near them. people: [{x, z}] */
+    door: { x: wx, z: DZ },
+    /** Slide the entrance doors open while anyone is near them. people: [{x, z}]
+     *  Returns 'open' / 'close' on the frame they start moving that way. */
     updateDoors(dt, people) {
       const near = people.some((p) => Math.abs(p.x - wx) < 3.2 && Math.abs(p.z - DZ) < DW / 2 + 1.2);
+      const changed = near !== doorWant; doorWant = near;
       doorOpen += ((near ? 1 : 0) - doorOpen) * Math.min(1, dt * 3.2);
       const e = doorOpen * doorOpen * (3 - 2 * doorOpen);
       for (const l of doorLeaves) l.position.z = l.userData.closedZ + (l.userData.openZ - l.userData.closedZ) * e;
-      return near;
+      return changed ? (near ? 'open' : 'close') : null; // the doors just started opening / closing
     },
   };
 }

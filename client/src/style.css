@@ -330,7 +330,7 @@ body.options-open #hud { visibility: hidden; }
 body.ui-hidden #hud > #game-panel { visibility: visible; }
 
 /* The Waiting Room wordmark (start, phone and goodbye screens). */
-.logo-title { margin: 0.1em auto 0.2em; line-height: 0; font-size: 0; }
+.logo-title { margin: 0.1em auto 0.2em; line-height: 0; font-size: 0; display: flex; justify-content: center; } /* centred even when wider than the card */
 .logo { width: min(560px, 82vw); height: auto; overflow: visible; filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.35)); }
 .logo-title.small .logo { width: min(380px, 70vw); }
 
