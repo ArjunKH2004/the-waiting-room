@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { uiFont } from '../fonts.js';
 import { buildPiano } from './piano.js';
 import { buildGames } from './games.js';
-import { SEATS, ROOM, POINTS } from '../../../shared/config.js';
+import { SEATS, ROOM, POINTS, TV, SOFA, TEAPOY } from '../../../shared/config.js';
 import { terrazzo, carpet, woodPanels, canvasTexture } from './textures.js';
 import { dotMatrixSign } from './dotMatrix.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -131,6 +131,49 @@ export function buildLounge() {
   const piano = buildPiano();
   add(piano.group, { cast: true });
   colliders.push(piano.collider);
+
+  // ---------------------------------------------------------- TV corner
+  // Sofa for three (back to the room, facing the TV on the left wall), a teapoy, and the TV.
+  {
+    const fabric = new THREE.MeshStandardMaterial({ color: 0x5b6f63, roughness: 0.9 });
+    const fabricDark = new THREE.MeshStandardMaterial({ color: 0x435249, roughness: 0.9 });
+    const L = SOFA.seats * 0.68 + 0.3; // length along z
+    const g = new THREE.Group(); g.position.set(SOFA.x, 0, SOFA.z); group.add(g);
+    const part = (w, h, d, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+    part(0.9, 0.28, L, fabricDark, 0.05, 0.14, 0);                               // base
+    for (let i = 0; i < SOFA.seats; i++) part(0.66, 0.14, 0.66, fabric, -0.04, 0.37, (i - 1) * 0.68); // seat cushions
+    part(0.22, 0.62, L, fabricDark, 0.39, 0.53, 0);                              // back
+    for (let i = 0; i < SOFA.seats; i++) part(0.14, 0.42, 0.62, fabric, 0.24, 0.62, (i - 1) * 0.68).rotation.z = 0.12; // back cushions
+    for (const s of [-1, 1]) part(0.9, 0.5, 0.18, fabricDark, 0.05, 0.43, s * (L / 2 + 0.06));             // arms
+    colliders.push([SOFA.x - 0.42, SOFA.z - L / 2 - 0.16, SOFA.x + 0.52, SOFA.z + L / 2 + 0.16]);
+    // teapoy: a low round wooden table with a couple of things on it
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.55 });
+    const t = new THREE.Group(); t.position.set(TEAPOY.x, 0, TEAPOY.z); group.add(t);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.05, 32), wood); top.position.y = 0.44; t.add(top);
+    const shelf = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.03, 32), wood); shelf.position.y = 0.14; t.add(shelf);
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4; const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.44, 8), wood); leg.position.set(Math.cos(a) * 0.4, 0.22, Math.sin(a) * 0.4); t.add(leg); }
+    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.1, 14), new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.6 })); mug.position.set(0.15, 0.52, -0.12); t.add(mug);
+    const book = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.18), new THREE.MeshStandardMaterial({ color: 0x8c3b33, roughness: 0.8 })); book.position.set(-0.12, 0.49, 0.1); book.rotation.y = 0.4; t.add(book);
+    // the TV remote, lying on the teapoy (E / click it to switch the TV on or off)
+    const remote = new THREE.Group(); remote.position.set(0.12, 0.475, 0.2); remote.rotation.y = 0.9; t.add(remote);
+    const rBody = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.022, 0.2), new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.5 })); remote.add(rBody);
+    const rBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.006, 12), new THREE.MeshStandardMaterial({ color: 0xd64541, roughness: 0.4 })); rBtn.position.set(0, 0.013, 0.07); remote.add(rBtn);
+    for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.005, 0.01), new THREE.MeshStandardMaterial({ color: 0x5a5d63 })); b.position.set(-0.014 + (k % 2) * 0.028, 0.013, 0.02 - Math.floor(k / 2) * 0.03); remote.add(b); }
+    // an invisible, easier-to-hit box around it for the crosshair
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.34), new THREE.MeshBasicMaterial({ visible: false })); remote.add(hit);
+    remote.userData.interact = 'remote';
+    t.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+    colliders.push([TEAPOY.x - 0.55, TEAPOY.z - 0.55, TEAPOY.x + 0.55, TEAPOY.z + 0.55]);
+  }
+  const tv = new THREE.Group(); tv.position.set(TV.x, TV.y, TV.z); tv.rotation.y = Math.PI / 2; group.add(tv); // screen faces +x
+  {
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(TV.w + 0.08, TV.h + 0.08, 0.06), new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.35, metalness: 0.3 }));
+    bezel.position.z = 0.03; bezel.castShadow = true; tv.add(bezel);
+    const screenMat = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.12, metalness: 0.6, emissive: 0x000000 });
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(TV.w, TV.h), screenMat); screen.position.z = 0.062; tv.add(screen);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.01), new THREE.MeshBasicMaterial({ color: 0xff3b30 })); led.position.set(TV.w / 2 - 0.1, -TV.h / 2 - 0.025, 0.065); tv.add(led);
+    tv.userData.interact = 'tv'; tv.userData.screenMat = screenMat; tv.userData.led = led;
+  }
 
   // ---------------------------------------------------------- board games (chess, ludo)
   const games = buildGames(group, colliders);
@@ -290,6 +333,8 @@ export function buildLounge() {
   for (const [x, z] of [[-11, 2], [11, 2], [-6, -7], [6, -7], [0, 6], [-6, 1.2], [15.3, 5.6], [16.5, -2.5]]) {
     const l = new THREE.PointLight(0xfff0dc, 2, 24, 1); l.position.set(x, H - 0.6, z); group.add(l); lights.push(l);
   }
+  // A soft, even fill from the ceiling (no shadows), so the corners and walls aren't gloomy.
+  const fill = new THREE.HemisphereLight(0xfff3e2, 0x3a3128, 0.6); fill.position.set(0, H, 0); group.add(fill);
   // Round recessed downlights in the ceiling (just glowing discs; the light comes from the lights above).
   const downlightMat = new THREE.MeshStandardMaterial({ color: 0xfff6e8, emissive: 0xfff1d8, emissiveIntensity: 1 });
   const downGeo = new THREE.CircleGeometry(0.22, 24).rotateX(Math.PI / 2);
@@ -300,8 +345,8 @@ export function buildLounge() {
   }
 
   return {
-    group, colliders, boards, piano, games, glass: { glassMat, reflectMat, reflect },
-    lights: { points: lights, coffee: coffeeLight, strips: M.lightStrip, lamps: lampMat, downlights: downlightMat },
+    group, colliders, boards, piano, games, tv, glass: { glassMat, reflectMat, reflect },
+    lights: { points: lights, coffee: coffeeLight, strips: M.lightStrip, lamps: lampMat, downlights: downlightMat, ceiling: M.ceiling, fill },
     clock: { hourHand, minHand }, kioskScreen: screen,
   };
 }
@@ -309,8 +354,8 @@ export function buildLounge() {
 function buildSeating(seats, M) {
   const meshes = [];
   const colliders = [];
-  const benches = seats.filter((s) => !s.stool && !s.piano && !s.game && !s.recline && Math.abs(s.yaw % Math.PI) < 0.01);
-  const armchairs = seats.filter((s) => !s.stool && !s.piano && !s.game && !s.recline && Math.abs(s.yaw % Math.PI) >= 0.01);
+  const benches = seats.filter((s) => !s.stool && !s.piano && !s.game && !s.recline && !s.sofa && Math.abs(s.yaw % Math.PI) < 0.01);
+  const armchairs = seats.filter((s) => !s.stool && !s.piano && !s.game && !s.recline && !s.sofa && Math.abs(s.yaw % Math.PI) >= 0.01);
   const recliners = seats.filter((s) => s.recline);
   const stools = seats.filter((s) => s.stool);
 

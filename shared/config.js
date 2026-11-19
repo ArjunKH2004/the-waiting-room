@@ -37,6 +37,14 @@ export const APRON = {
 // Playable from the bench: notes C3 (MIDI 48) to A#5 (82).
 export const PIANO = { x: 15.3, z: 1.1, benchGap: 0.95, low: 48, high: 82 };
 
+// TV corner on the left: a flatscreen on the left wall, a three-seat sofa facing it,
+// an armchair and a teapoy (coffee table) in between.
+export const TV = { x: -19.93, y: 2.55, z: 0.7, w: 3.2, h: 1.8 };
+export const SOFA = { x: -14.55, z: 0.7, seats: 3 };
+export const TEAPOY = { x: -16.7, z: 0.7 };
+// What the TV shows when nobody has put anything on: this video, muted and looping.
+export const TV_DEFAULT = 'dQw4w9WgXcQ';
+
 // Board games on the left-hand carpet: a chess table for two and a ludo table for four.
 export const GAME_TABLES = {
   chess: { x: -6.05, z: -0.55, seats: 2, size: 0.9 },
@@ -50,8 +58,9 @@ function buildSeats() {
   const rowDefs = [
     // [z, yaw, xStart, count]
     [3.2, 0, -15, 7], [3.2, 0, 5.4, 7],
-    [-0.4, 0, -15, 7], [-0.4, 0, 5.4, 7],
-    [-1.25, Math.PI, -15, 7], [-1.25, Math.PI, 5.4, 7],
+    [-0.4, 0, 5.4, 7],
+    [-1.25, Math.PI, 5.4, 7],
+    // (the two back-to-back rows on the left carpet made way for the TV corner)
   ];
   for (const [z, yaw, x0, count] of rowDefs) {
     for (let i = 0; i < count; i++) {
@@ -66,6 +75,9 @@ function buildSeats() {
   // The piano bench, facing the keys (+x). You get on and off from behind it (out).
   const bx = +(PIANO.x - PIANO.benchGap).toFixed(2);
   seats.push({ id: seats.length, x: bx, z: PIANO.z, yaw: Math.PI / 2, piano: true, out: { x: +(bx - 0.9).toFixed(2), z: PIANO.z } });
+  // TV corner: three sofa seats facing the TV (-x), and an armchair angled towards it.
+  for (let i = 0; i < SOFA.seats; i++) seats.push({ id: seats.length, x: SOFA.x, z: +(SOFA.z + (i - 1) * 0.68).toFixed(2), yaw: -Math.PI / 2, sofa: true, h: 0.46 });
+  seats.push({ id: seats.length, x: -16.6, z: 2.45, yaw: Math.PI + 0.55 });
   // Board-game chairs (seat.game / seat.side), facing their table; you get up behind the chair.
   const chair = (game, side, dx, dz) => {
     const t = GAME_TABLES[game], x = +(t.x + dx).toFixed(2), z = +(t.z + dz).toFixed(2);

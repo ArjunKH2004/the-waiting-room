@@ -164,9 +164,13 @@ describe('multiplayer', () => {
     await until(() => B.inbox.find((m) => m.t === 'correct'));
 
     // seats: first come, first served
-    A.ws.send(JSON.stringify({ t: 'sit', seat: 28 }));
-    await until(() => B.inbox.find((m) => m.t === 'seat' && m.id === wa.id && m.seat === 28));
-    B.ws.send(JSON.stringify({ t: 'sit', seat: 28 }));
+    const { SEATS: ALL } = await import('../shared/config.js');
+    const SOFA_SEAT = ALL.find((x) => x.sofa).id;
+    { let { x, z } = wa.self; const tx = ALL[SOFA_SEAT].x - 0.8, tz = ALL[SOFA_SEAT].z; // walk A over in small steps
+      while (Math.hypot(tx - x, tz - z) > 0.2) { const d = Math.hypot(tx - x, tz - z), k = Math.min(0.4, d) / d; x += (tx - x) * k; z += (tz - z) * k; A.ws.send(JSON.stringify({ t: 'state', x, z, ry: 0, a: 'walk' })); await new Promise((r) => setTimeout(r, 70)); } }
+    A.ws.send(JSON.stringify({ t: 'sit', seat: SOFA_SEAT }));
+    await until(() => B.inbox.find((m) => m.t === 'seat' && m.id === wa.id && m.seat === SOFA_SEAT));
+    B.ws.send(JSON.stringify({ t: 'sit', seat: SOFA_SEAT }));
     await until(() => B.inbox.find((m) => m.t === 'seat-taken'));
 
     // piano notes are only relayed from the piano bench
@@ -184,7 +188,7 @@ describe('multiplayer', () => {
     const A2 = await connect(s, ta, 'A');
     const wa2 = await until(() => A2.inbox.find((m) => m.t === 'welcome'));
     assert.equal(wa2.id, wa.id);
-    assert.equal(wa2.self.seat, 28);
+    assert.equal(wa2.self.seat, SOFA_SEAT);
     assert.ok(!B.inbox.some((m) => m.t === 'leave' && m.id === wa.id));
 
     // a new message is broadcast live (fresh) and helpful votes are broadcast with the new count

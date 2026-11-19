@@ -8,6 +8,8 @@ import { loadUiFonts } from './fonts.js';
 import { createHud } from './ui/hud.js';
 import { openAvatarEditor, mountAvatarEditor, savedLook, saveLook, validName } from './ui/avatarEditor.js';
 import { showPane, onPane, closeOptions } from './ui/options.js';
+import { parseYouTube } from '../../shared/youtube.js';
+import { watchForUpdates } from './updater.js';
 import { setupKiosk, setupArchive, setupPeople, setupSound, setupLeanBean, openDialog } from './ui/panels.js';
 import { MUSIC, formatStamp } from '../../shared/music.js';
 import { DEFAULT_CLOCK } from '../../shared/timeline.js';
@@ -59,6 +61,12 @@ async function boot() {
     leanbean: () => leanbean.open(),
     kiosk: () => kiosk.open(), archive: (opts) => archive.open(opts), helpfulLive: (serial, count) => archive.helpfulLive(serial, count), people: () => people.open(), help: () => showPane('help'),
     options: (pane) => showPane(pane),
+    tv: () => {
+      $('tv-error').textContent = ''; $('tv-url').value = '';
+      tvStatus();
+      openDialog($('tvdlg')); $('tv-url').focus();
+    },
+    tvChanged: () => { if ($('tvdlg').open) tvStatus(); },
     peopleChanged: () => people.refresh(), archiveLive: (m) => archive.live(m),
   });
   for (const b of document.querySelectorAll('[data-emote]')) b.onclick = () => { app.emote(b.dataset.emote); b.blur(); };
@@ -127,6 +135,20 @@ async function boot() {
   $('intro-return').onclick = () => enter();
   for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => { document.exitPointerLock?.(); openDialog($(b.dataset.open)); };
   $('cr-close').onclick = () => $('credits').close();
+  $('tv-close').onclick = () => $('tvdlg').close();
+  function tvStatus() {
+    $('tv-now').textContent = app.tvOff ? 'The TV is switched off (use the remote on the teapoy, or put something on).'
+      : app.tv ? `Now showing a video put on by ${app.tv.by}.` : 'Showing the usual picture, with the sound off.';
+    $('tv-off').textContent = 'Stop the video'; $('tv-off').disabled = !app.tv;
+  }
+  $('tv-url').addEventListener('keydown', (e) => e.stopPropagation());
+  $('tv-form').onsubmit = (e) => {
+    e.preventDefault();
+    const url = $('tv-url').value.trim();
+    if (!parseYouTube(url)) { $('tv-error').textContent = "That doesn't look like a YouTube link."; return; }
+    net.send({ t: 'tv', url }); $('tvdlg').close();
+  };
+  $('tv-off').onclick = () => { net.send({ t: 'tv', off: true }); $('tvdlg').close(); };
   // The goodbye screen's Credits window shows the same text as the Credits tab in Options.
   $('cr-body').replaceChildren(...[...document.querySelector('.o-credits').children].map((n) => n.cloneNode(true)));
   $('o-leave').onclick = () => {
@@ -136,6 +158,8 @@ async function boot() {
   };
   $('farewell-back').onclick = () => { $('farewell').hidden = true; enter(); };
   window.addEventListener('pagehide', () => net.leave());
+  // A new deploy reloads open pages (at a calm moment: not mid-game, mid-message or in a menu).
+  watchForUpdates({ isBusy: () => app.atGame?.() || app.atPiano?.() || document.body.classList.contains('options-open') || app.hud.bubbleOpen, notice: (t) => hud.notice(t) });
 
   // A tab left in the background still counts as "in the lounge" (it keeps pinging), so
   // after 3 minutes hidden we step out properly, and quietly come back when it's shown again.

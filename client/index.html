@@ -403,6 +403,7 @@
         <dt>E at the counter</dt><dd>Talk to LeanBean: a coffee, or ask for a song / pause the music (for the whole lounge)</dd>
         <dt>E at the piano</dt><dd>Sit and play - everyone nearby hears it. White keys Q–P and Z–/, black keys 2 3 5 6 7 9 0 and S D F H J L ; ' (I is middle C). Space is the sustain pedal, Esc gets up</dd>
         <dt>E at a game table</dt><dd>Sit down to play. Chess: click a piece, then where it goes. Ludo: 2-4 players, press Start, roll the die, click a highlighted token. Leave table (or E) to get up</dd>
+        <dt>E at the TV</dt><dd>Put a YouTube video on the lounge TV for everyone. The remote on the teapoy switches the TV on and off. Sit on the sofa to watch</dd>
         <dt>P</dt><dd>Options: People</dd>
         <dt>L</dt><dd>Options: Identity &amp; Appearance</dd>
         <dt>M</dt><dd>Mute / unmute (volumes in Options: Experience &amp; Settings)</dd>
@@ -450,6 +451,20 @@
       </dl>
         </section>
       </div>
+    </div>
+  </dialog>
+
+  <dialog id="tvdlg" aria-labelledby="tv-title">
+    <div class="panel">
+      <header><h2 id="tv-title">Lounge TV</h2><button class="close" id="tv-close" aria-label="Close">×</button></header>
+      <p class="muted">Paste a YouTube link - everyone in this lounge watches it together.</p>
+      <form id="tv-form" class="row">
+        <input id="tv-url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false" style="flex:1" />
+        <button class="primary">Play on the TV</button>
+      </form>
+      <p id="tv-error" class="error" role="alert"></p>
+      <p id="tv-now" class="muted"></p>
+      <div class="row"><button type="button" id="tv-off" class="ghost">Stop the video</button></div>
     </div>
   </dialog>
 

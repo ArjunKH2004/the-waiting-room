@@ -9,6 +9,7 @@ import { RateLimiter } from './ratelimit.js';
 import { validateLook } from '../shared/avatar.js';
 import { MUSIC, musicPosition } from '../shared/music.js';
 import { newChess, chessMove } from '../shared/chess.js';
+import { parseYouTube } from '../shared/youtube.js';
 import { newLudo, ludoStart, ludoRoll, ludoMove, ludoLeave } from '../shared/ludo.js';
 
 const GRACE_MS = 12_000;          // keep a dropped visitor in place this long
@@ -20,7 +21,7 @@ const ANIMS = new Set(['idle', 'walk', 'sit']);
 let nextId = 1;
 
 class Lounge {
-  constructor(id) { this.id = id; this.players = new Map(); this.seats = new Map(); this.music = null; this.lightsOff = false; this.games = { chess: newChess(), ludo: newLudo() }; }
+  constructor(id) { this.id = id; this.players = new Map(); this.seats = new Map(); this.music = null; this.lightsOff = false; this.tv = null; this.tvOff = false; this.games = { chess: newChess(), ludo: newLudo() }; }
   get size() { return this.players.size; }
   send(msg, exceptId) {
     const data = JSON.stringify(msg);
@@ -44,6 +45,7 @@ export class World {
     this.typingLimiter = new RateLimiter({ windowMs: 2_000, max: 24 });
     this.gameLimiter = new RateLimiter({ windowMs: 2_000, max: 16 });
     this.lightsLimiter = new RateLimiter({ windowMs: 5_000, max: 1 });
+    this.tvLimiter = new RateLimiter({ windowMs: 10_000, max: 1 });
     this.noteLimiter = new RateLimiter({ windowMs: 2_000, max: 90 }); // key down + key up, fast playing
     this.timer = null; this.sweeper = null;
   }
@@ -54,7 +56,7 @@ export class World {
     if (this.timer) return;
     this.timer = setInterval(() => this.tick(), TICK_MS);
     this.sweeper = setInterval(() => {
-      this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep(); this.typingLimiter.sweep(); this.gameLimiter.sweep(); this.lightsLimiter.sweep(); this.noteLimiter.sweep();
+      this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep(); this.typingLimiter.sweep(); this.gameLimiter.sweep(); this.lightsLimiter.sweep(); this.tvLimiter.sweep(); this.noteLimiter.sweep();
       // Drop connections that have gone silent (clients ping every 15 s), and clear out
       // anyone whose grace period somehow never ended (a backstop for lost timers).
       const now = Date.now();
@@ -127,6 +129,8 @@ export class World {
       music: lounge.music,
       games: lounge.games,
       lightsOff: lounge.lightsOff,
+      tv: lounge.tv,
+      tvOff: lounge.tvOff,
     }));
     this.broadcastCounts();
     return p;
@@ -192,6 +196,7 @@ export class World {
       case 'note': return this.onNote(p, msg);
       case 'game': return this.onGame(p, msg);
       case 'lights': return this.onLights(p, msg);
+      case 'tv': return this.onTv(p, msg);
       case 'cup': return this.onCup(p, msg);
       case 'profile': return this.onProfile(p, msg);
       case 'music': return this.onMusic(p, msg);
@@ -291,6 +296,29 @@ export class World {
     if (this.lightsLimiter.take(p.visitorHash)) return p.ws?.send(JSON.stringify({ t: 'notice', text: 'LeanBean just flipped the switch - give it a moment.' }));
     L.lightsOff = !!off;
     L.send({ t: 'lights', off: L.lightsOff, by: p.name || 'Someone' });
+  }
+
+  /** The lounge TV: anyone can put a YouTube video on (or switch it off); everyone in
+   *  the lounge sees the same video at the same point. */
+  onTv(p, { url, off, power }) {
+    const L = p.lounge, by = p.name || 'Someone';
+    // the remote on the teapoy: switch the set off / on (on = back to whatever it was showing)
+    if (typeof power === 'boolean') {
+      if (L.tvOff === !power) return;
+      if (this.tvLimiter.take(p.visitorHash)) return;
+      L.tvOff = !power; L.send({ t: 'tv', tv: L.tv, tvOff: L.tvOff, by, power: true }); return;
+    }
+    // stop what someone put on: back to the default (muted, looping) picture
+    if (off) {
+      if (!L.tv) return;
+      L.tv = null; L.send({ t: 'tv', tv: null, tvOff: L.tvOff, by }); return;
+    }
+    const v = parseYouTube(url);
+    if (!v) return p.ws?.send(JSON.stringify({ t: 'notice', text: "That doesn't look like a YouTube link." }));
+    if (this.tvLimiter.take(p.visitorHash)) return p.ws?.send(JSON.stringify({ t: 'notice', text: 'The TV is still changing channel - try again in a moment.' }));
+    L.tv = { id: v.id, start: v.start, startedAt: Date.now(), by };
+    L.tvOff = false;
+    L.send({ t: 'tv', tv: L.tv, tvOff: false, by });
   }
 
   // ---------------------------------------------- board games

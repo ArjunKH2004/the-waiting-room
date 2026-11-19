@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildLounge } from './scene/lounge.js';
 import { createGamePanel } from './ui/gamePanel.js';
+import { createTvScreen } from './scene/tvScreen.js';
 import { buildExterior } from './scene/exterior.js';
 import { buildDayCycle } from './scene/daycycle.js';
 import { buildAircraft } from './scene/aircraft.js';
@@ -15,7 +16,7 @@ import { buildChristmasTree, buildSnow } from './scene/festive.js';
 import { createLeanBean } from './npc.js';
 import { MUSIC, musicPosition, trackAt } from '../../shared/music.js';
 import { api } from './api.js';
-import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES } from '../../shared/config.js';
+import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES, TV } from '../../shared/config.js';
 
 // Piano keys (physical key positions, so it works on any keyboard layout), one continuous
 // keyboard from C3 to A#5: white keys Q W E R T Y U I O P Z X C V B N M , . /
@@ -41,7 +42,7 @@ const QUALITY_KEY = 'wr.quality.v2';
 
 /** How high a seat's cushion is (stools are tall; armchairs a little higher than benches). */
 const seatHeight = (seat) => (!seat ? 0.45 : seat.h ?? (seat.stool ? 0.75 : Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45));
-const seatLabel = (seat) => (seat.recline ? 'Lie back' : seat.piano ? 'Play the piano' : seat.game ? `Sit down to play ${seat.game}` : seat.stool ? 'Sit at the counter' : 'Sit down');
+const seatLabel = (seat) => (seat.sofa ? 'Sit on the sofa' : seat.recline ? 'Lie back' : seat.piano ? 'Play the piano' : seat.game ? `Sit down to play ${seat.game}` : seat.stool ? 'Sit at the counter' : 'Sit down');
 
 export class App {
   constructor({ canvas, net, audio, clock, hud, timeZone = 'Asia/Kolkata' }) {
@@ -83,7 +84,7 @@ export class App {
     this.applyQuality();
     const resize = () => {
       const w = window.innerWidth, h = window.innerHeight;
-      r.setSize(w, h, false); this.composer.setSize(w, h);
+      r.setSize(w, h, false); this.composer.setSize(w, h); this.tvScreen?.resize(w, h);
       this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     };
     window.addEventListener('resize', resize); resize();
@@ -112,6 +113,9 @@ export class App {
     this.colliders = this.lounge.colliders;
     this.games = this.lounge.games;
     this.seatList = SEATS; // for debugging from the console
+    this.tvScreen = createTvScreen({ camera: this.camera, mesh: this.lounge.tv, getVolume: () => (this.audio.settings.muted ? 0 : this.audio.settings.master) });
+    this.tvScreen.resize(window.innerWidth, window.innerHeight);
+    this.tvScreen.set(null, Date.now(), false);
     this.gamePanel = createGamePanel({
       send: (m) => this.net.send({ t: 'game', ...m }),
       onLeave: () => this.net.send({ t: 'stand' }),
@@ -273,6 +277,8 @@ export class App {
       if (!free) return { kind: 'sit', seat: SEATS.find((x) => x.game === game), taken: true, label: 'The table is full', point: p };
       return { kind: 'sit', seat: free, taken: false, label: seatLabel(free), point: p };
     }
+    if (o?.userData.interact === 'remote') return { kind: 'remote', label: this.tvOff ? 'Switch the TV on (remote)' : 'Switch the TV off (remote)', point: p };
+    if (o?.userData.interact === 'tv') return { kind: 'tv', label: this.tv ? 'Change what is on the TV' : 'Put something on the TV', point: p };
     if (o?.userData.interact === 'piano') {
       if (s.seat === PIANO_SEAT.id) return { kind: 'stand', label: 'Stop playing' };
       const taken = this.seatsTaken.has(PIANO_SEAT.id) && this.seatsTaken.get(PIANO_SEAT.id) !== this.selfId;
@@ -319,6 +325,8 @@ export class App {
         if (Math.hypot(POINTS.kiosk.x - s.x, POINTS.kiosk.z + 0.8 - s.z) < 1.6) this.hud.openKiosk();
         else this.walkTo({ x: POINTS.kiosk.x, z: POINTS.kiosk.z + 1.0 }, () => this.hud.openKiosk(), 0.6);
         return true;
+      case 'tv': this.hud.openTv?.(); return true;
+      case 'remote': this.net.send({ t: 'tv', power: !!this.tvOff }); return true;
       case 'archive': this.hud.openArchive(); return true;
       case 'lists': this.hud.openArchive({ tab: t.tab || 'latest' }); return true;
       case 'boards': this.hud.readBoards({ here: this.people.hereRows, history: this.people.historyRows }); return true;
@@ -387,6 +395,7 @@ export class App {
     on('welcome', (m) => {
       this.selfId = m.id;
       this.lightsOff = !!m.lightsOff;
+      this.tv = m.tv || null; this.tvOff = !!m.tvOff; this.tvScreen.set(this.tv, this.net.now(), this.tvOff);
       if (m.games) for (const [g, st] of Object.entries(m.games)) { this.games.setState(g, st); this.gamePanel.update(g, st); }
       const keep = new Set(m.players.map((p) => p.id));
       for (const id of [...this.players.keys()]) if (!keep.has(id)) this.removePlayer(id);
@@ -468,6 +477,12 @@ export class App {
       p.seat = m.seat;
       if (m.seat != null) { const s = SEATS[m.seat]; p.tx = p.x = s.x; p.tz = p.z = s.z; p.tr = s.yaw; }
       else if (m.x != null) { p.tx = m.x; p.tz = m.z; }
+    });
+    on('tv', (m) => {
+      this.tv = m.tv || null; this.tvOff = !!m.tvOff; this.tvScreen.set(this.tv, this.net.now(), this.tvOff);
+      this.hud.notice(m.power ? `${m.by} switched the TV ${this.tvOff ? 'off' : 'on'} with the remote.` : m.tv ? `${m.by} put a video on the TV.` : `${m.by} stopped the video on the TV.`);
+      if (m.power) this.audio.sfx('switch', this.heard(TV.x, TV.z));
+      this.hud.tvChanged?.();
     });
     on('lights', (m) => {
       this.lightsOff = !!m.off;
@@ -845,9 +860,11 @@ export class App {
     const night = Math.max(env.lightsOn, evening);
     this.lightLevel = (this.lightLevel ?? 1) + ((this.lightsOff ? 0 : 1) - (this.lightLevel ?? 1)) * Math.min(1, dt * 2.5);
     const on = this.lightLevel;
-    for (const p of L.points) p.intensity = (1.2 + night * 2.6) * (0.08 + 0.92 * on);
-    L.strips.emissiveIntensity = (0.55 + night * 0.45) * (0.06 + 0.94 * on);
-    L.downlights.emissiveIntensity = (0.35 + night * 1.6) * (0.05 + 0.95 * on);
+    for (const p of L.points) p.intensity = (2.3 + night * 3.3) * (0.08 + 0.92 * on);
+    L.strips.emissiveIntensity = (0.75 + night * 0.65) * (0.06 + 0.94 * on);
+    L.downlights.emissiveIntensity = (0.5 + night * 1.9) * (0.05 + 0.95 * on);
+    L.ceiling.emissiveIntensity = (0.18 + night * 0.22) * (0.25 + 0.75 * on);
+    L.fill.intensity = (0.35 + night * 0.45) * on; // soft even light so corners aren't dim
     L.lamps.emissiveIntensity = 0.3 + night * 0.6;
     L.coffee.intensity = 1.2 + night * 2.5;
     this.lounge.glass.reflectMat.envMapIntensity = 0.04 + env.lightsOn * 0.75;
@@ -926,5 +943,6 @@ export class App {
     }
     if (!this.envCaptured) { this.captureReflections(); this.envCaptured = true; }
     if (this.quality) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    this.tvScreen.update(dt, { visible: this.mode === 'lounge' && !document.body.classList.contains('options-open') && !document.querySelector('dialog[open]'), locked: !!this.isLocked?.() });
   }
 }

@@ -163,6 +163,8 @@ export function createHud({ onChat }) {
     openPeople: () => handlers.people?.(),
     openHelp: () => handlers.help?.(),
     openOptions: (pane) => handlers.options?.(pane),
+    openTv: () => handlers.tv?.(),
+    tvChanged: () => handlers.tvChanged?.(),
     peopleChanged: () => handlers.peopleChanged?.(),
     archiveLive: (m) => handlers.archiveLive?.(m),
   };
