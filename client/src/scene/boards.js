@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { SplitFlap, wrapText } from './splitflap.js';
 import { dotMatrixSign } from './dotMatrix.js';
 
+/** Every split-flap board in the lounge (the app turns off drawing for those out of view). */
+export const BOARD_DISPLAYS = [];
+
 const pad = (s, n) => { const a = Array.from(String(s)); return a.length >= n ? a.slice(0, n).join('') : s + ' '.repeat(n - a.length); };
 
 /** A group placed and turned like the board; children use board-local coordinates. */
@@ -13,6 +16,7 @@ function mount(display, b, group) {
   const mat = new THREE.MeshStandardMaterial({ map: display.texture, emissive: 0xffffff, emissiveMap: display.texture, emissiveIntensity: 0.55, roughness: 0.6 });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), mat);
   holder(b, group).add(mesh);
+  display.mesh = mesh; BOARD_DISPLAYS.push(display);
   return mesh;
 }
 function boardTitle(text, b, group, color = '#f4c430') {

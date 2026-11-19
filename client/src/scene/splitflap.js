@@ -75,7 +75,14 @@ export class SplitFlap {
   }
 
   /** Advance animation; returns how many flaps landed this frame (for sound). */
+  // visible: is the board on screen? Off screen the flaps still turn (so the clatter keeps
+  // playing and the text is right when you look), but nothing is drawn or uploaded.
   update(dt) {
+    const draw = this.visible !== false;
+    if (draw && this.stale) { // came back into view: catch up on what changed meanwhile
+      for (const cell of this.cells) if (cell.dirty) { this.drawCell(cell); cell.dirty = false; }
+      this.stale = false; this.texture.needsUpdate = true;
+    }
     if (!this.busy) return 0;
     let landed = 0, active = false;
     for (const cell of this.cells) {
@@ -87,9 +94,9 @@ export class SplitFlap {
         if (cell.t >= 1) { cell.cur = cell.next; cell.t = 0; landed++; if (cell.cur === cell.target) cell.flips = 0; }
         cell.dirty = true;
       }
-      if (cell.dirty) { this.drawCell(cell); cell.dirty = false; }
+      if (cell.dirty && draw) { this.drawCell(cell); cell.dirty = false; }
     }
-    this.texture.needsUpdate = true;
+    if (draw) this.texture.needsUpdate = true; else this.stale = true;
     this.busy = active;
     return landed;
   }

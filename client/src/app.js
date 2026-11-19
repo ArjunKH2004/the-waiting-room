@@ -10,7 +10,7 @@ import { createTvScreen } from './scene/tvScreen.js';
 import { buildExterior } from './scene/exterior.js';
 import { buildDayCycle } from './scene/daycycle.js';
 import { buildAircraft } from './scene/aircraft.js';
-import { buildPeopleBoards, buildMessageBoard, buildMessageLists } from './scene/boards.js';
+import { buildPeopleBoards, buildMessageBoard, buildMessageLists, BOARD_DISPLAYS } from './scene/boards.js';
 import { Avatar, GROUND_SHADOW, blobMat } from './avatar.js';
 import { buildChristmasTree, buildSnow } from './scene/festive.js';
 import { createLeanBean } from './npc.js';
@@ -883,6 +883,11 @@ export class App {
     this.updatePeopleBoard(dt);
     this.musicT = (this.musicT || 0) - dt;
     if (this.musicT <= 0 && this.mode === 'lounge') { this.musicT = 1; this.audio.syncMusic(this.music, now); }
+    // Only boards in view are drawn; the rest keep turning (for the sound) without drawing.
+    this.camera.updateMatrixWorld();
+    (this._vp ||= new THREE.Matrix4()).multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    (this._frustum ||= new THREE.Frustum()).setFromProjectionMatrix(this._vp);
+    for (const d of BOARD_DISPLAYS) d.visible = d.mesh.visible && this._frustum.intersectsObject(d.mesh);
     const flaps = this.people.update(flapDt) + this.board.update(flapDt) + this.lists.update(flapDt);
     if (flaps && this.mode === 'lounge') {
       const s = this.self; const dist = s ? Math.hypot(s.x, s.z - ROOM.backZ) : 10;
