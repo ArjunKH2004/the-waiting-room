@@ -167,3 +167,32 @@ export function buildMessageLists(group, mounts) {
     update(dt) { return latestD.update(dt) + helpfulD.update(dt); },
   };
 }
+
+/** Right wall, under the people boards: one number - how many people have waited here so far
+ *  (each person counted once, however often they come back). */
+export function buildVisitorBoard(group, { x = 19.84, z = -0.1, y = 2.05, w = 2.6 } = {}) {
+  const cols = 7;
+  const disp = new SplitFlap({ cols, rows: 1, cellW: 60, cellH: 92, gap: 5, pad: 14 });
+  const h = (w * disp.canvas.height) / disp.canvas.width;
+  const b = { x, y, z, w, h, ry: -Math.PI / 2 };
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, h + 0.24, 0.14), new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.5, metalness: 0.6 }));
+  frame.position.set(x + 0.08, y, z); frame.rotation.y = -Math.PI / 2; group.add(frame);
+  mount(disp, b, group);
+  // the line above it, centred
+  const hb = holder(b, group);
+  ['PEOPLE WHO HAVE', 'WAITED HERE'].forEach((text, i) => {
+    const t = dotMatrixSign(text, 0.24, { color: '#efe7d6', pad: 1 });
+    t.position.set(0, h / 2 + 0.52 - i * 0.28, 0.005); hb.add(t);
+  });
+  let last = '';
+  return {
+    displays: [disp],
+    /** stats: { visits, people } from the server */
+    set(stats) {
+      const line = String(Math.max(0, Math.floor(stats?.people || 0))).padStart(cols, '0');
+      if (line === last) return; last = line;
+      disp.setLines([line], ['#f4c430']);
+    },
+    update(dt) { return disp.update(dt); },
+  };
+}

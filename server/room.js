@@ -145,6 +145,7 @@ export class World {
       players: [...lounge.players.values()].filter((o) => o.id !== p.id).map((o) => this.publicPlayer(o)),
       counts: this.counts(),
       visits: this.publicVisits(),
+      stats: this.visitStats || null,
       music: lounge.music,
       games: lounge.games,
       lightsOff: lounge.lightsOff,
@@ -195,7 +196,8 @@ export class World {
   }
   async refreshVisits() {
     this.visitsCache = await this.db.recentVisits(12);
-    this.broadcastAll({ t: 'visits', visits: this.publicVisits() });
+    try { this.visitStats = await this.db.visitStats?.() || this.visitStats; } catch (e) { this.log.error?.(e); }
+    this.broadcastAll({ t: 'visits', visits: this.publicVisits(), stats: this.visitStats });
   }
 
   broadcastCounts() {

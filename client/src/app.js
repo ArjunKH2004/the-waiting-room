@@ -10,7 +10,7 @@ import { createTvScreen } from './scene/tvScreen.js';
 import { buildExterior } from './scene/exterior.js';
 import { buildDayCycle } from './scene/daycycle.js';
 import { buildAircraft } from './scene/aircraft.js';
-import { buildPeopleBoards, buildMessageBoard, buildMessageLists, BOARD_DISPLAYS } from './scene/boards.js';
+import { buildPeopleBoards, buildMessageBoard, buildMessageLists, buildVisitorBoard, BOARD_DISPLAYS } from './scene/boards.js';
 import { SplitFlap } from './scene/splitflap.js';
 import { Avatar, GROUND_SHADOW, blobMat } from './avatar.js';
 import { buildChristmasTree, buildSnow, buildPillarLights } from './scene/festive.js';
@@ -120,6 +120,7 @@ export class App {
     this.day = buildDayCycle(this.scene, this.renderer);
     this.aircraft = buildAircraft(this.scene);
     this.people = buildPeopleBoards(this.lounge.group, this.lounge.boards);
+    this.visitorBoard = buildVisitorBoard(this.lounge.group);
     this.board = buildMessageBoard(this.lounge.group, this.lounge.boards.message);
     this.lists = buildMessageLists(this.lounge.group, this.lounge.boards);
     this.colliders = this.lounge.colliders;
@@ -431,10 +432,11 @@ export class App {
       this.music = m.music ? { base: m.music.base, startedAt: m.music.startedAt, paused: m.music.paused } : null;
       this.selfSince = m.self.since;
       if (m.visits) { this.visits = m.visits; this.people.setHistory(m.visits); }
+      if (m.stats) this.visitStats = m.stats;
       this.hud.setCounts(m.counts.lounges.find((l) => l.id === m.lounge)?.visitors ?? 1, m.counts.total, m.lounge);
       this.hud.peopleChanged();
     });
-    on('visits', (m) => { this.visits = m.visits; this.people.setHistory(m.visits); this.hud.peopleChanged(); });
+    on('visits', (m) => { this.visits = m.visits; if (m.stats) this.visitStats = m.stats; this.people.setHistory(m.visits); this.hud.peopleChanged(); });
     on('music', (m) => {
       this.music = { base: m.base, startedAt: m.startedAt, paused: m.paused };
       if (m.action === 'pause') { this.leanBean.paused(); this.hud.notice(`${m.by} asked LeanBean to pause the music.`); }
@@ -916,7 +918,8 @@ export class App {
     (this._vp ||= new THREE.Matrix4()).multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     (this._frustum ||= new THREE.Frustum()).setFromProjectionMatrix(this._vp);
     for (const d of BOARD_DISPLAYS) d.visible = d.mesh.visible && this._frustum.intersectsObject(d.mesh);
-    const flaps = this.people.update(flapDt) + this.board.update(flapDt) + this.lists.update(flapDt);
+    if (this.visitStats) this.visitorBoard.set(this.visitStats);
+    const flaps = this.people.update(flapDt) + this.board.update(flapDt) + this.lists.update(flapDt) + this.visitorBoard.update(flapDt);
     if (flaps && this.mode === 'lounge') {
       const s = this.self; const dist = s ? Math.hypot(s.x, s.z - ROOM.backZ) : 10;
       this.audio.flaps(flaps, dist);

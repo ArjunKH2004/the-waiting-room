@@ -87,6 +87,7 @@ class SqliteStore {
   async endVisit(id) { this.q(`UPDATE visits SET left_at = ? WHERE id = ? AND left_at IS NULL`).run(nowIso(), id); }
   async closeOpenVisits() { this.q(`UPDATE visits SET left_at = ? WHERE left_at IS NULL`).run(nowIso()); }
   async recentVisits(limit) { return this.q(`SELECT id, name, arrived_at, left_at FROM visits ORDER BY id DESC LIMIT ?`).all(limit).map(normVisit); }
+  async visitStats() { const r = this.q(`SELECT COUNT(*) AS visits, COUNT(DISTINCT visitor_hash) AS people FROM visits`).get(); return { visits: Number(r.visits), people: Number(r.people) }; }
   async mostHelpful(limit) { return this.q(`SELECT * FROM messages WHERE status='visible' AND helpful_count > 0 ORDER BY helpful_count DESC, serial DESC LIMIT ?`).all(limit).map(norm); }
   async setHelpful(serial, visitorHash, on) {
     if (on) this.q(`INSERT OR IGNORE INTO helpful_votes (serial, visitor_hash, created_at) VALUES (?,?,?)`).run(serial, visitorHash, nowIso());
@@ -212,6 +213,7 @@ class PostgresStore {
   async endVisit(id) { await this.q(`UPDATE visits SET left_at = now() WHERE id = $1 AND left_at IS NULL`, [id]); }
   async closeOpenVisits() { await this.q(`UPDATE visits SET left_at = now() WHERE left_at IS NULL`); }
   async recentVisits(limit) { return (await this.q(`SELECT id, name, arrived_at, left_at FROM visits ORDER BY id DESC LIMIT $1`, [limit])).map(normVisit); }
+  async visitStats() { const [r] = await this.q(`SELECT COUNT(*) AS visits, COUNT(DISTINCT visitor_hash) AS people FROM visits`); return { visits: Number(r.visits), people: Number(r.people) }; }
   async latestVisible(limit) { return (await this.q(`SELECT * FROM messages WHERE status='visible' ORDER BY serial DESC LIMIT $1`, [limit])).map(norm); }
   async mostHelpful(limit) { return (await this.q(`SELECT * FROM messages WHERE status='visible' AND helpful_count > 0 ORDER BY helpful_count DESC, serial DESC LIMIT $1`, [limit])).map(norm); }
   async setHelpful(serial, visitorHash, on) {
