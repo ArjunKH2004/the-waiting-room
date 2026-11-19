@@ -19,8 +19,27 @@ export const ROOM = {
   windowZ: 10,
   backZ: -12,
   halfWidth: 20,
-  spawn: { x: -16.5, z: -2 },
+  spawn: { x: -26.6, z: -5.75 },   // inside the arrivals corridor: you walk in through the doors
 };
+
+// Where you can walk: the lounge, the doorway in the left wall, and the arrivals corridor.
+export const WALK_AREAS = [
+  { minX: ROOM.minX, maxX: ROOM.maxX, minZ: ROOM.minZ, maxZ: ROOM.maxZ }, // the lounge
+  { minX: -20.6, maxX: ROOM.minX + 0.01, minZ: -7.55, maxZ: -3.95 },       // the doorway
+  { minX: -28.7, maxX: -20.55, minZ: -8.3, maxZ: -3.2 },                  // the corridor
+];
+/** The nearest walkable point to (x, z). */
+export function clampWalk(x, z) {
+  let best = null, bd = Infinity;
+  for (const a of WALK_AREAS) {
+    const cx = Math.min(a.maxX, Math.max(a.minX, x)), cz = Math.min(a.maxZ, Math.max(a.minZ, z));
+    const d = (cx - x) ** 2 + (cz - z) ** 2;
+    if (d === 0) return { x, z };
+    if (d < bd) { bd = d; best = { x: cx, z: cz }; }
+  }
+  return best;
+}
+export const inCorridor = (x) => x < -20.3;
 
 // Exterior layout (metres). The lounge is one storey above the apron.
 export const APRON = {

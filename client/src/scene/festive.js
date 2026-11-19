@@ -166,6 +166,8 @@ export function buildPillarLights(group, { pillars = [[-10, 8.4], [10, 8.4], [-1
 
   let t = 0;
   return {
+    /** low graphics: no extra lights (the bulbs still glow and twinkle) */
+    setQuality(high) { for (const l of glows) l.visible = high; },
     update(dt, env) {
       t += dt;
       const nightGlow = env?.lightsOn ?? 1;

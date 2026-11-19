@@ -3,7 +3,7 @@
 // All lounges share the same clock, so the day-night cycle, aircraft and
 // boards are identical everywhere.
 
-import { LIMITS, ROOM, SEATS, POINTS, EMOTES, PIANO } from '../shared/config.js';
+import { LIMITS, ROOM, SEATS, POINTS, EMOTES, PIANO, clampWalk } from '../shared/config.js';
 import { cleanText, holdReason } from './messages.js';
 import { RateLimiter } from './ratelimit.js';
 import { validateLook } from '../shared/avatar.js';
@@ -120,7 +120,7 @@ export class World {
       }
       p = {
         id: `v${(nextId++).toString(36)}`, visitorHash, ws, lounge, name: name || 'Visitor', look: validateLook(look),
-        x: ROOM.spawn.x + (Math.random() - 0.5) * 2, z: ROOM.spawn.z + (Math.random() - 0.5) * 3, ry: Math.PI / 2,
+        x: ROOM.spawn.x + (Math.random() - 0.5) * 1.2, z: ROOM.spawn.z + (Math.random() - 0.5) * 2, ry: Math.PI / 2,
         anim: 'idle', seat: null, cup: false, connected: true, dirty: true, lastMoveAt: Date.now(), since: Date.now(), lastSeen: Date.now(),
       };
       lounge.players.set(p.id, p);
@@ -224,8 +224,7 @@ export class World {
     if (p.seat != null) return; // seated visitors don't move
     const now = Date.now();
     const dt = Math.min(2, (now - p.lastMoveAt) / 1000);
-    const nx = Math.min(ROOM.maxX, Math.max(ROOM.minX, x));
-    const nz = Math.min(ROOM.maxZ, Math.max(ROOM.minZ, z));
+    const { x: nx, z: nz } = clampWalk(x, z);
     const dist = Math.hypot(nx - p.x, nz - p.z);
     if (dist > MAX_SPEED * dt + 1.5) {
       // Too far, too fast: tell the client where the server thinks it is.
@@ -262,8 +261,7 @@ export class World {
     this.leftGameSeat(p.lounge, s.id);
     // Step out in front of the seat (or to its own way out, like the piano bench).
     const out = s.out || { x: s.x + Math.sin(s.yaw) * 0.8, z: s.z + Math.cos(s.yaw) * 0.8 };
-    p.x = Math.min(ROOM.maxX, Math.max(ROOM.minX, out.x));
-    p.z = Math.min(ROOM.maxZ, Math.max(ROOM.minZ, out.z));
+    ({ x: p.x, z: p.z } = clampWalk(out.x, out.z));
     p.lastMoveAt = Date.now();
     p.lounge.send({ t: 'seat', id: p.id, seat: null, x: p.x, z: p.z });
   }

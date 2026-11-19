@@ -112,7 +112,9 @@ export function buildLounge() {
   mat.rotation.x = -Math.PI / 2; mat.position.set(wx + 0.95, 0.012, DZ); mat.receiveShadow = true; group.add(mat);
   // corridor: wood-panelled walls, carpet runner, light strips, a lit sign at the end
   {
-    const L = 9, cx = wx - L / 2;
+    // starts just behind the lounge wall (so no wood shows through the wall's face)
+    const L = 9, cx = wx - 0.3 - L / 2;
+    box(0.5, 0.1, DW, M.floor, wx - 0.1, -0.05 + 0.002, DZ, { cast: false }); // threshold under the doors
     const corrWall = new THREE.MeshStandardMaterial({ map: woodPanels(), roughness: 0.7 });
     const corrCeil = new THREE.MeshStandardMaterial({ color: 0xece6db, roughness: 0.9, emissive: 0xece6db, emissiveIntensity: 0.15 });
     const runner = new THREE.MeshStandardMaterial({ color: 0x3a2f4a, roughness: 1 });
@@ -127,6 +129,7 @@ export function buildLounge() {
     for (let i = 0; i < 3; i++) box(1.8, 0.03, 0.18, M.lightStrip, wx - 1.8 - i * 2.8, DH - 0.02, DZ, { cast: false });
     // a little warm light so the corridor reads from the lounge
     const cl = new THREE.PointLight(0xffe2b8, 2.2, 10, 1.4); cl.position.set(wx - 4, DH - 0.5, DZ); group.add(cl);
+    group.userData.corridorLight = cl;
   }
   box(0.3, wallH, depth, M.wall, W + 0.15, wallY, midZ);
   // Skirting along the side walls (matches the back wall's).

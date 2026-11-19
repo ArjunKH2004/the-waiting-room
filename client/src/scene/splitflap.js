@@ -84,6 +84,16 @@ export class SplitFlap {
       this.stale = false; this.texture.needsUpdate = true;
     }
     if (!this.busy) return 0;
+    if (SplitFlap.instant) { // low graphics: no flipping, the new text just appears
+      let landed = 0;
+      for (const cell of this.cells) {
+        if (cell.cur !== cell.target || cell.t > 0) { cell.cur = cell.target; cell.t = 0; cell.flips = 0; cell.delay = 0; cell.dirty = true; landed++; }
+        if (cell.dirty && draw) { this.drawCell(cell); cell.dirty = false; }
+      }
+      if (draw) this.texture.needsUpdate = true; else this.stale = true;
+      this.busy = false;
+      return Math.min(landed, 12); // one short clatter instead of a long one
+    }
     let landed = 0, active = false;
     for (const cell of this.cells) {
       if (cell.cur !== cell.target || cell.t > 0) {

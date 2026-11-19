@@ -11,12 +11,13 @@ import { buildExterior } from './scene/exterior.js';
 import { buildDayCycle } from './scene/daycycle.js';
 import { buildAircraft } from './scene/aircraft.js';
 import { buildPeopleBoards, buildMessageBoard, buildMessageLists, BOARD_DISPLAYS } from './scene/boards.js';
+import { SplitFlap } from './scene/splitflap.js';
 import { Avatar, GROUND_SHADOW, blobMat } from './avatar.js';
 import { buildChristmasTree, buildSnow, buildPillarLights } from './scene/festive.js';
 import { createLeanBean } from './npc.js';
 import { MUSIC, musicPosition, trackAt } from '../../shared/music.js';
 import { api } from './api.js';
-import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES, TV } from '../../shared/config.js';
+import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES, TV, clampWalk, inCorridor } from '../../shared/config.js';
 
 // Piano keys (physical key positions, so it works on any keyboard layout), one continuous
 // keyboard from C3 to A#5: white keys Q W E R T Y U I O P Z X C V B N M , . /
@@ -101,6 +102,11 @@ export class App {
     r.setPixelRatio(this.quality ? Math.min(2, devicePixelRatio) : 1);
     r.shadowMap.enabled = this.quality;
     this.bloom.enabled = this.quality;
+    // Lighter on slower machines: split-flaps change instantly, and the decorative extra lights
+    // (pillar glows, corridor) are left out - every light costs on every lit pixel.
+    SplitFlap.instant = !this.quality;
+    this.pillarLights?.setQuality(this.quality);
+    if (this.lounge?.group.userData.corridorLight) this.lounge.group.userData.corridorLight.visible = this.quality;
     this.scene.traverse((o) => { if (o.material) { const m = Array.isArray(o.material) ? o.material : [o.material]; m.forEach((x) => { x.needsUpdate = true; }); } });
     if (this.composer) this.composer.setSize(window.innerWidth, window.innerHeight);
   }
@@ -132,6 +138,7 @@ export class App {
     this.tree = buildChristmasTree(this.lounge.group, this.colliders);
     this.snow = buildSnow(this.scene);
     this.pillarLights = buildPillarLights(this.lounge.group);
+    this.applyQuality();
     this.audio.musicResync = () => { this.musicT = 0; };
     this.leanBean = createLeanBean(this.scene, {
       onSpeak: (text, at) => {
@@ -353,7 +360,7 @@ export class App {
     else if (p.z > ROOM.windowZ - 0.3) goal = { x: p.x, z: ROOM.maxZ - 0.2 };
     else if (p.y < 0.6) goal = { x: p.x, z: p.z };
     if (!goal) return;
-    goal.x = THREE.MathUtils.clamp(goal.x, ROOM.minX, ROOM.maxX); goal.z = THREE.MathUtils.clamp(goal.z, ROOM.minZ, ROOM.maxZ);
+    ({ x: goal.x, z: goal.z } = clampWalk(goal.x, goal.z));
     if (s.seat != null) this.net.send({ t: 'stand' });
     this.walkTo(goal, null, 0.2);
   }
@@ -766,8 +773,7 @@ export class App {
           }
         }
       }
-      s.x = Math.min(ROOM.maxX, Math.max(ROOM.minX, s.x));
-      s.z = Math.min(ROOM.maxZ, Math.max(ROOM.minZ, s.z));
+      ({ x: s.x, z: s.z } = clampWalk(s.x, s.z)); // the lounge, the doorway and the arrivals corridor
     }
   }
   sendState(now) {
@@ -802,9 +808,7 @@ export class App {
       const fwd = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
       const eye = target.clone().add(new THREE.Vector3(0, 0.05, 0));
       const third = target.clone().add(fwd.clone().multiplyScalar(-dist));
-      third.x = THREE.MathUtils.clamp(third.x, -ROOM.halfWidth + 0.3, ROOM.halfWidth - 0.3);
-      third.z = THREE.MathUtils.clamp(third.z, ROOM.backZ + 0.3, ROOM.windowZ - 0.3);
-      third.y = THREE.MathUtils.clamp(third.y, 0.4, ROOM.ceilingY - 0.3);
+      this.clampCamera(third, s);
       cam.position.copy(third.lerp(eye, this.zoomT));
       cam.lookAt(cam.position.clone().add(fwd));
       s.avatar.root.visible = this.zoomT < 0.5;
@@ -817,9 +821,7 @@ export class App {
     if (dir.y > 0.01) d = Math.min(d, (ROOM.ceilingY - 0.35 - target.y) / dir.y);
     d = Math.max(0.9, d);
     const want = target.clone().addScaledVector(dir, d);
-    want.x = THREE.MathUtils.clamp(want.x, -ROOM.halfWidth + 0.3, ROOM.halfWidth - 0.3);
-    want.z = THREE.MathUtils.clamp(want.z, ROOM.backZ + 0.3, ROOM.windowZ - 0.3);
-    want.y = THREE.MathUtils.clamp(want.y, 0.4, ROOM.ceilingY - 0.3);
+    this.clampCamera(want, s);
     cam.position.lerp(want, Math.min(1, dt * 10));
     cam.lookAt(target);
     // Hide your own head when the camera is right on top of it.
@@ -840,6 +842,20 @@ export class App {
     } else {
       GROUND_SHADOW.stretch = 0;
       blobMat.opacity = 0.18;
+    }
+  }
+
+  /** Keep the camera inside the space the character is in (the lounge, or the corridor). */
+  clampCamera(v, s) {
+    if (inCorridor(s.x)) {
+      v.x = THREE.MathUtils.clamp(v.x, -28.9, s.x > -21.5 ? -17.5 : -20.45);
+      v.z = THREE.MathUtils.clamp(v.z, -8.4, -3.1);
+      v.y = THREE.MathUtils.clamp(v.y, 0.4, v.x < -20.3 ? 2.9 : ROOM.ceilingY - 0.3);
+    } else {
+      v.x = THREE.MathUtils.clamp(v.x, s.x < -18.5 && s.z > -7.6 && s.z < -3.9 ? -23 : -ROOM.halfWidth + 0.3, ROOM.halfWidth - 0.3);
+      if (v.x < -ROOM.halfWidth + 0.3) { v.z = THREE.MathUtils.clamp(v.z, -7.5, -4.0); v.y = Math.min(v.y, 2.9); } // looking back through the doorway
+      v.z = THREE.MathUtils.clamp(v.z, ROOM.backZ + 0.3, ROOM.windowZ - 0.3);
+      v.y = THREE.MathUtils.clamp(v.y, 0.4, ROOM.ceilingY - 0.3);
     }
   }
 
