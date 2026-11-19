@@ -7,7 +7,7 @@ import { TV, TV_DEFAULT } from '../../../shared/config.js';
 
 const PX = 1280; // the player is laid out at 1280 x 720 css px, then scaled to the screen
 
-export function createTvScreen({ camera, mesh, getVolume }) {
+export function createTvScreen({ camera, mesh, getVolume, listener = () => camera.position, falloff = () => 1, onEnded = () => {} }) {
   const renderer = new CSS3DRenderer();
   const el = renderer.domElement;
   el.id = 'tv-layer';
@@ -39,7 +39,15 @@ export function createTvScreen({ camera, mesh, getVolume }) {
     try { iframe?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*'); } catch {}
   }
 
-  let muted = false;
+  let muted = false, shownTv = null;
+  // Listen to the player (YouTube's iframe API speaks postMessage): when someone's video
+  // finishes, say so, and the TV goes back to its usual picture for everyone.
+  window.addEventListener('message', (e) => {
+    if (!iframe || e.source !== iframe.contentWindow || !/youtube(-nocookie)?\.com$/.test(new URL(e.origin).hostname)) return;
+    let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+    const state = d?.info?.playerState ?? (d?.event === 'onStateChange' ? d.info : undefined);
+    if (state === 0 && shownTv) { const ended = shownTv; shownTv = null; onEnded(ended); }
+  });
   /** tv: what someone put on (or null = the default muted loop); off: the set is switched off. */
   function set(tv, nowMs, off = false) {
     const key = off ? 'off' : tv ? `${tv.id}:${tv.startedAt}` : 'default';
@@ -49,7 +57,7 @@ export function createTvScreen({ camera, mesh, getVolume }) {
     screenMat.color.setHex(off ? 0x050607 : 0x101418);
     led.material.color.setHex(off ? 0xff3b30 : 0x38d26a);
     if (off) return;
-    muted = !tv;
+    muted = !tv; shownTv = tv || null;
     const id = tv ? tv.id : TV_DEFAULT;
     const at = tv ? Math.max(0, Math.floor(tv.start + (nowMs - tv.startedAt) / 1000)) : 0;
     const extra = tv ? `&start=${at}` : `&mute=1&loop=1&playlist=${id}`; // the default picture loops, silently
@@ -58,7 +66,10 @@ export function createTvScreen({ camera, mesh, getVolume }) {
     iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
     iframe.title = 'Lounge TV';
-    iframe.addEventListener('load', () => { lastVol = -1; });
+    iframe.addEventListener('load', () => {
+      lastVol = -1;
+      try { iframe.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'tv' }), '*'); } catch {}
+    });
     box.append(iframe); hole.visible = true;
   }
 
@@ -76,8 +87,9 @@ export function createTvScreen({ camera, mesh, getVolume }) {
     volT -= dt;
     if (iframe && volT <= 0) {
       volT = 0.4;
-      const d = Math.hypot(camera.position.x - TV.x, camera.position.z - TV.z);
-      const v = muted ? 0 : Math.round(Math.max(0, Math.min(1, 1.15 / (1 + (d / 6) ** 2))) * getVolume() * 10); // TV volume: at most 10%
+      // full (10%) anywhere around the sofa and armchair, fading to silence across the room
+      const me = listener(), d = Math.hypot(me.x - TV.x, me.z - TV.z);
+      const v = muted ? 0 : Math.round(falloff(d) * getVolume() * 10); // TV volume: at most 10%
       if (Math.abs(v - lastVol) >= 2 || lastVol < 0) { command('setVolume', [v]); if (v === 0) command('mute'); else command('unMute'); lastVol = v; }
     }
   }

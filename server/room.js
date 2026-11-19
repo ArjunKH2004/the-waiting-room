@@ -313,8 +313,14 @@ export class World {
 
   /** The lounge TV: anyone can put a YouTube video on (or switch it off); everyone in
    *  the lounge sees the same video at the same point. */
-  onTv(p, { url, off, power }) {
+  onTv(p, { url, off, power, ended }) {
     const L = p.lounge, by = p.name || 'Someone';
+    // someone's player reports the video finished: back to the usual picture (only if it is
+    // still that video - a late report can't cut off a newer one)
+    if (ended !== undefined) {
+      if (!L.tv || L.tv.startedAt !== ended) return;
+      L.tv = null; L.send({ t: 'tv', tv: null, tvOff: L.tvOff, by, ended: true }); return;
+    }
     // the remote on the teapoy: switch the set off / on (on = back to whatever it was showing)
     if (typeof power === 'boolean') {
       if (L.tvOff === !power) return;

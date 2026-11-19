@@ -281,4 +281,25 @@ describe('multiplayer', () => {
     await until(() => inbox.find((m) => m.t === 'welcome'));
     assert.ok(!inbox.some((m) => m.t === 'notice'));
   });
+
+  test('tv: a link plays for everyone; when it ends the usual picture comes back; the remote switches it', async (t) => {
+    const s = await start({ SQLITE_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite') });
+    t.after(() => s.app.close());
+    const A = await connect(s, token(), 'Ann'); await until(() => A.inbox.find((m) => m.t === 'welcome'));
+    const B = await connect(s, token(), 'Ben'); await until(() => B.inbox.find((m) => m.t === 'welcome'));
+    A.ws.send(JSON.stringify({ t: 'tv', url: 'https://youtu.be/dQw4w9WgXcQ?t=42' }));
+    const on = await until(() => B.inbox.find((m) => m.t === 'tv' && m.tv));
+    assert.equal(on.tv.id, 'dQw4w9WgXcQ'); assert.equal(on.tv.start, 42);
+    B.ws.send(JSON.stringify({ t: 'tv', ended: on.tv.startedAt - 1 }));      // a stale report: ignored
+    await new Promise((r) => setTimeout(r, 300));
+    assert.ok(!A.inbox.some((m) => m.t === 'tv' && m.ended));
+    B.ws.send(JSON.stringify({ t: 'tv', ended: on.tv.startedAt }));          // it really ended
+    const back = await until(() => A.inbox.find((m) => m.t === 'tv' && m.ended));
+    assert.equal(back.tv, null);
+    B.ws.send(JSON.stringify({ t: 'tv', power: false }));                   // the remote
+    const off = await until(() => A.inbox.find((m) => m.t === 'tv' && m.power));
+    assert.equal(off.tvOff, true);
+    A.ws.send(JSON.stringify({ t: 'tv', url: 'https://evil.example/watch?v=dQw4w9WgXcQ' }));
+    await until(() => A.inbox.find((m) => m.t === 'notice' && /YouTube/.test(m.text)));
+  });
 });

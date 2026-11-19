@@ -82,14 +82,52 @@ export function buildLounge() {
   box(0.3, wallH, 13.5, M.wall, -W - 0.15, wallY, WIN - 6.75);
   box(0.3, wallH, 4, M.wall, -W - 0.15, wallY, BACK + 2);
   box(0.3, H + TOP - 3.2, 4.5, M.wall, -W - 0.15, 3.2 + (H + TOP - 3.2) / 2, -5.75);
-  // corridor beyond the opening
-  const corrMat = new THREE.MeshStandardMaterial({ color: 0xcfc9bf, roughness: 0.9 });
-  box(10, 0.1, 4.5, M.floor, -W - 5, -0.05, -5.75, { cast: false });
-  box(10, 0.3, 4.5, corrMat, -W - 5, 3.35, -5.75, { cast: false });
-  box(10, 3.2, 0.3, corrMat, -W - 5, 1.6, -8.15);
-  box(10, 3.2, 0.3, corrMat, -W - 5, 1.6, -3.35);
-  box(0.3, 3.2, 4.5, M.black, -W - 10, 1.6, -5.75, { cast: false });
-  for (let i = 0; i < 3; i++) box(1.6, 0.04, 0.2, M.lightStrip, -W - 1.5 - i * 3, 3.18, -5.75, { cast: false });
+  // ---------------------------------------------------------- arrivals entrance
+  // The doorway visitors arrive through (left wall, z -8 .. -3.5): a dark metal portal with a
+  // lit sign, glass sliding doors that open as someone walks up, and a warm corridor behind.
+  const DZ = -5.75, DW = 4.5, DH = 3.2, wx = -W;     // door centre z, width, height, wall plane
+  const metal = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.35, metalness: 0.75 });
+  const glassDoor = new THREE.MeshStandardMaterial({ color: 0xbcd3db, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false });
+  // portal: jambs, a deep header and a sill strip, slightly proud of the wall
+  for (const s2 of [-1, 1]) box(0.5, DH + 0.35, 0.22, metal, wx + 0.12, (DH + 0.35) / 2, DZ + s2 * (DW / 2 + 0.11)).rotation.y = Math.PI / 2;
+  box(0.5, 0.55, DW + 0.66, metal, wx + 0.12, DH + 0.27, DZ);
+  box(0.02, 0.01, DW, M.frame, wx + 0.3, 0.005, DZ, { cast: false });
+  // the lit sign in the header, facing into the lounge
+  { const sign = dotMatrixSign('ARRIVALS · GATE 0', 0.3, { color: '#f4c430' }); sign.position.set(wx + 0.375, DH + 0.27, DZ); sign.rotation.y = Math.PI / 2; group.add(sign); }
+  // glass sliding doors (two leaves), animated in update()
+  const doorLeaves = [];
+  for (const s2 of [-1, 1]) {
+    const leaf = new THREE.Group();
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(0.03, DH - 0.12, DW / 2 - 0.04), glassDoor); pane.renderOrder = 2; leaf.add(pane);
+    for (const [h, y] of [[0.06, -(DH - 0.12) / 2 + 0.03], [0.06, (DH - 0.12) / 2 - 0.03]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, h, DW / 2 - 0.04), metal); r.position.y = y; leaf.add(r); }
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.05, DH - 0.12, 0.05), metal); edge.position.z = -s2 * (DW / 4 - 0.04); leaf.add(edge);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.025), M.steel); handle.position.set(0.04, 0, -s2 * (DW / 4 - 0.16)); leaf.add(handle);
+    leaf.position.set(wx - 0.05, (DH - 0.12) / 2 + 0.06, DZ + s2 * DW / 4);
+    leaf.userData = { closedZ: DZ + s2 * DW / 4, openZ: DZ + s2 * (DW / 4 + DW / 2 - 0.12) };
+    group.add(leaf); doorLeaves.push(leaf);
+  }
+  let doorOpen = 0;
+  // entrance mat
+  const mat = new THREE.Mesh(new THREE.PlaneGeometry(1.6, DW - 0.4), new THREE.MeshStandardMaterial({ color: 0x2b2420, roughness: 1 }));
+  mat.rotation.x = -Math.PI / 2; mat.position.set(wx + 0.95, 0.012, DZ); mat.receiveShadow = true; group.add(mat);
+  // corridor: wood-panelled walls, carpet runner, light strips, a lit sign at the end
+  {
+    const L = 9, cx = wx - L / 2;
+    const corrWall = new THREE.MeshStandardMaterial({ map: woodPanels(), roughness: 0.7 });
+    const corrCeil = new THREE.MeshStandardMaterial({ color: 0xece6db, roughness: 0.9, emissive: 0xece6db, emissiveIntensity: 0.15 });
+    const runner = new THREE.MeshStandardMaterial({ color: 0x3a2f4a, roughness: 1 });
+    box(L, 0.1, DW + 1.4, M.floor, cx, -0.05, DZ, { cast: false });
+    box(L, 0.01, 1.8, runner, cx - 0.2, 0.006, DZ, { cast: false });
+    box(L, 0.3, DW + 1.4, corrCeil, cx, DH + 0.15, DZ, { cast: false });
+    for (const s2 of [-1, 1]) box(L, DH, 0.3, corrWall, cx, DH / 2, DZ + s2 * (DW / 2 + 0.85));
+    // end wall with a backlit sign
+    box(0.3, DH, DW + 1.4, M.wall, wx - L - 0.15, DH / 2, DZ, { cast: false });
+    const endSign = dotMatrixSign('← GATES 1-12', 0.42, { color: '#f4c430' }); endSign.position.set(wx - L + 0.02, 2.2, DZ); endSign.rotation.y = Math.PI / 2; group.add(endSign);
+    box(0.06, 0.62, 2.3, M.black, wx - L + 0.01, 2.2, DZ, { cast: false });
+    for (let i = 0; i < 3; i++) box(1.8, 0.03, 0.18, M.lightStrip, wx - 1.8 - i * 2.8, DH - 0.02, DZ, { cast: false });
+    // a little warm light so the corridor reads from the lounge
+    const cl = new THREE.PointLight(0xffe2b8, 2.2, 10, 1.4); cl.position.set(wx - 4, DH - 0.5, DZ); group.add(cl);
+  }
   box(0.3, wallH, depth, M.wall, W + 0.15, wallY, midZ);
   // Skirting along the side walls (matches the back wall's).
   box(0.04, 0.12, depth, M.frame, W - 0.02, 0.06, midZ, { cast: false });
@@ -348,6 +386,14 @@ export function buildLounge() {
     group, colliders, boards, piano, games, tv, glass: { glassMat, reflectMat, reflect },
     lights: { points: lights, coffee: coffeeLight, strips: M.lightStrip, lamps: lampMat, downlights: downlightMat, ceiling: M.ceiling, fill },
     clock: { hourHand, minHand }, kioskScreen: screen,
+    /** Slide the entrance doors open while anyone is near them. people: [{x, z}] */
+    updateDoors(dt, people) {
+      const near = people.some((p) => Math.abs(p.x - wx) < 3.2 && Math.abs(p.z - DZ) < DW / 2 + 1.2);
+      doorOpen += ((near ? 1 : 0) - doorOpen) * Math.min(1, dt * 3.2);
+      const e = doorOpen * doorOpen * (3 - 2 * doorOpen);
+      for (const l of doorLeaves) l.position.z = l.userData.closedZ + (l.userData.openZ - l.userData.closedZ) * e;
+      return near;
+    },
   };
 }
 

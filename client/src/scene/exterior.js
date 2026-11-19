@@ -114,7 +114,7 @@ export function buildExterior() {
     m.position.set(x, G + y + h / 2, z); m.castShadow = m.receiveShadow = true; group.add(m); return m;
   };
   // the terminal itself continues to both sides
-  block(240, 12.6, 22, -142, 0, 0, 3, 0.5);
+  block(240, 12.6, 22, -151, 0, 0, 3, 0.5); // starts past the arrivals corridor (x < -31), so its windows don't show inside it
   block(240, 12.6, 22, 142, 0, 0, 4, 0.5);
   // piers reaching towards the taxiway
   block(26, 8, 70, -110, 50, 0, 5, 0.35);

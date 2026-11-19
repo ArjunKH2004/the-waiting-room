@@ -12,7 +12,7 @@ import { buildDayCycle } from './scene/daycycle.js';
 import { buildAircraft } from './scene/aircraft.js';
 import { buildPeopleBoards, buildMessageBoard, buildMessageLists, BOARD_DISPLAYS } from './scene/boards.js';
 import { Avatar, GROUND_SHADOW, blobMat } from './avatar.js';
-import { buildChristmasTree, buildSnow } from './scene/festive.js';
+import { buildChristmasTree, buildSnow, buildPillarLights } from './scene/festive.js';
 import { createLeanBean } from './npc.js';
 import { MUSIC, musicPosition, trackAt } from '../../shared/music.js';
 import { api } from './api.js';
@@ -41,6 +41,8 @@ const COFFEE_SPOT = { x: 15, z: -8.4 };
 const QUALITY_KEY = 'wr.quality.v2';
 
 /** How high a seat's cushion is (stools are tall; armchairs a little higher than benches). */
+/** Volume by distance: full within `near` metres, fading smoothly to silence at `far`. */
+export const nearFar = (d, near, far) => { if (d <= near) return 1; if (d >= far) return 0; const k = (d - near) / (far - near); return (1 - k) * (1 - k) * (1 + 2 * k); };
 const seatHeight = (seat) => (!seat ? 0.45 : seat.h ?? (seat.stool ? 0.75 : Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45));
 const seatLabel = (seat) => (seat.sofa ? 'Sit on the sofa' : seat.recline ? 'Lie back' : seat.piano ? 'Play the piano' : seat.game ? `Sit down to play ${seat.game}` : seat.stool ? 'Sit at the counter' : 'Sit down');
 
@@ -117,7 +119,9 @@ export class App {
     this.colliders = this.lounge.colliders;
     this.games = this.lounge.games;
     this.seatList = SEATS; // for debugging from the console
-    this.tvScreen = createTvScreen({ camera: this.camera, mesh: this.lounge.tv, getVolume: () => (this.audio.settings.muted ? 0 : this.audio.settings.master) });
+    this.tvScreen = createTvScreen({ camera: this.camera, mesh: this.lounge.tv, getVolume: () => (this.audio.settings.muted ? 0 : this.audio.settings.master),
+      listener: () => (this.self && this.mode === 'lounge' ? this.self : this.camera.position), falloff: (d) => nearFar(d, 6.5, 12),
+      onEnded: (tv) => this.net.send({ t: 'tv', ended: tv.startedAt }) });
     this.tvScreen.resize(window.innerWidth, window.innerHeight);
     this.tvScreen.set(null, Date.now(), false);
     this.gamePanel = createGamePanel({
@@ -127,6 +131,7 @@ export class App {
     });
     this.tree = buildChristmasTree(this.lounge.group, this.colliders);
     this.snow = buildSnow(this.scene);
+    this.pillarLights = buildPillarLights(this.lounge.group);
     this.audio.musicResync = () => { this.musicT = 0; };
     this.leanBean = createLeanBean(this.scene, {
       onSpeak: (text, at) => {
@@ -484,7 +489,7 @@ export class App {
     });
     on('tv', (m) => {
       this.tv = m.tv || null; this.tvOff = !!m.tvOff; this.tvScreen.set(this.tv, this.net.now(), this.tvOff);
-      this.hud.notice(m.power ? `${m.by} switched the TV ${this.tvOff ? 'off' : 'on'} with the remote.` : m.tv ? `${m.by} put a video on the TV.` : `${m.by} stopped the video on the TV.`);
+      this.hud.notice(m.power ? `${m.by} switched the TV ${this.tvOff ? 'off' : 'on'} with the remote.` : m.tv ? `${m.by} put a video on the TV.` : m.ended ? 'The video on the TV finished.' : `${m.by} stopped the video on the TV.`);
       if (m.power) this.audio.sfx('switch', this.heard(TV.x, TV.z));
       this.hud.tvChanged?.();
     });
@@ -510,8 +515,10 @@ export class App {
       this.hud.pianoKey(m.n, !!m.on);
       if (!m.on) return this.audio.pianoOff(m.id, m.n);
       // Heard across the lounge, quieter with distance; panned to where the piano is.
-      const cam = this.camera.position, d = Math.hypot(cam.x - PIANO.x, cam.z - PIANO.z);
-      const gain = Math.min(1, 1.15 / (1 + (d / 7) ** 2));
+      // Heard properly around the piano (the bench and the carpet next to it), fading to
+      // nothing across the room. Measured from your character, not the camera.
+      const cam = this.camera.position, me = this.self || cam, d = Math.hypot(me.x - PIANO.x, me.z - PIANO.z);
+      const gain = nearFar(d, 4, 10);
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
       const pan = ((PIANO.x - cam.x) * right.x + (PIANO.z - cam.z) * right.z) / Math.max(1, d);
       this.audio.pianoOn(m.id, m.n, { gain, pan });
@@ -848,12 +855,14 @@ export class App {
     this.updateGroundShadows();
     this.exterior.update(dt, env);
     this.tree.update(dt, env);
+    this.pillarLights.update(dt, env);
     this.snow.update(dt, env);
     // LeanBean reacts to everyone in the lounge (you and the other visitors).
     const crowd = [];
     if (this.self && this.mode === 'lounge') crowd.push({ id: this.selfId || 'me', x: this.self.x, z: this.self.z, name: this.selfName, self: true });
     if (this.mode === 'lounge') for (const p of this.players.values()) crowd.push({ id: p.id, x: p.x, z: p.z, name: p.name, self: false });
     this.leanBean.update(dt, crowd);
+    this.lounge.updateDoors(dt, crowd);
     this.aircraft.update(now, this.clock, env, time);
 
     // Interior lighting: follows the daylight, fully on from 18:30 to 05:00 (in-game), and
