@@ -1,3 +1,5 @@
+import { PRESET_IDS, presetById } from './presets.js';
+
 // Avatar customisation options, shared by client (editor, rendering) and server
 // (validation). A "look" only ever contains ids from these lists.
 
@@ -61,6 +63,8 @@ export const LOOK_FIELDS = FIELDS;
 export function validateLook(input) {
   const look = { ...DEFAULT_LOOK, extras: [], accColors: {} };
   if (!input || typeof input !== 'object') return look;
+  // A preset character: a fixed, complete look (nothing else from the input is kept).
+  if (PRESET_IDS.includes(input.preset)) return { ...look, ...presetById(input.preset).base, preset: input.preset };
   if (input.accColors && typeof input.accColors === 'object') {
     const okColour = ACCESSORY_COLORS.map((c) => c.id);
     for (const k of COLOURABLE) if (okColour.includes(input.accColors[k]) && input.accColors[k] !== 'auto') look.accColors[k] = input.accColors[k];

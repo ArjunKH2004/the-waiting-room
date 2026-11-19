@@ -6,6 +6,7 @@ import {
   N, pix, pixelTexture, shade, skinHex, hairHex, outfitColors, drawPixelFace, hairMasks, hairFaceCanvas,
   paintOutfit, limbCanvas,
 } from './pixelArt.js';
+import { presetArt } from './presetArt.js';
 
 // Proportions (metres, before the overall SCALE).
 const D = {
@@ -21,7 +22,8 @@ export class BlockyBody {
     this.disposables = [];
     this.group = new THREE.Group();
     const inner = this.inner = new THREE.Group(); inner.scale.setScalar(SCALE); this.group.add(inner);
-    const skin = skinHex(look);
+    const PA = look.preset ? presetArt(look.preset) : null;   // a preset character's own artwork
+    const skin = PA ? PA.skin : skinHex(look);
     const seedBase = [...JSON.stringify(look)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
     // ---------- materials
@@ -41,13 +43,13 @@ export class BlockyBody {
     this.head = new THREE.Group(); this.neck.add(this.head);
 
     // ---------- clothes
-    const o = paintOutfit(look, seedBase);
+    const o = PA ? PA.outfit(seedBase) : paintOutfit(look, seedBase);
     const sideMat = solid(o.side, seedBase + 2);
     const torsoMats = [sideMat, sideMat, sideMat, sideMat, mat({ map: tex(o.front) }), mat({ map: tex(o.back) })];
     box(D.torso, torsoMats, this.chest, [0, th / 2, 0]);
-    const sleeve = mat({ map: tex(limbCanvas({ top: o.sleeve, bottom: skin, rows: o.sleeveRows, cuff: o.cuff, stripe: o.stripe, seed: seedBase + 3 })) });
-    const sleeveTop = solid(o.sleeve, seedBase + 4);
-    const skinMat = solid(skin, seedBase + 5, 0.05);
+    const sleeve = mat({ map: tex(PA ? o.sleeve : limbCanvas({ top: o.sleeve, bottom: skin, rows: o.sleeveRows, cuff: o.cuff, stripe: o.stripe, seed: seedBase + 3 })) });
+    const sleeveTop = solid(PA ? o.side : o.sleeve, seedBase + 4);
+    const skinMat = solid(PA ? PA.hands : skin, seedBase + 5, 0.05);
     this.arms = [];
     for (const side of [-1, 1]) {
       const sh = new THREE.Group(); sh.position.set(side * (tw / 2 + aw / 2), th - 0.05, 0); this.chest.add(sh);
@@ -55,7 +57,7 @@ export class BlockyBody {
       const hand = box([D.hand, D.hand, D.hand], skinMat, sh, [0, -ah + 0.0, 0.0]);
       this.arms.push({ sh, hand, side });
     }
-    const trouser = mat({ map: tex(limbCanvas({ top: o.trousers, rows: 16, stripe: o.stripe, seed: seedBase + 6 })) });
+    const trouser = mat({ map: tex(PA ? o.trousers : limbCanvas({ top: o.trousers, rows: 16, stripe: o.stripe, seed: seedBase + 6 })) });
     const shoeMat = solid(o.shoes, seedBase + 7, 0.06);
     const shoeSole = solid(shade(o.shoes, 0.6), seedBase + 8, 0.03);
     this.legs = [];
@@ -67,10 +69,15 @@ export class BlockyBody {
     }
 
     // ---------- head
-    const faceCanvas = drawPixelFace(look, seedBase + 9);
+    const faceCanvas = PA ? PA.face(seedBase + 9) : drawPixelFace(look, seedBase + 9);
     const faceMat = mat({ map: tex(faceCanvas) });
-    const headSkin = solid(skin, seedBase + 10, 0.05);
-    box(D.head, [headSkin, headSkin, headSkin, headSkin, faceMat, headSkin], this.head, [0, hh / 2, 0]);
+    // a cowl or mask covers the whole head; otherwise it's skin (under the hair)
+    const headPart = (v, seed) => (typeof v === 'string' ? solid(v, seed, 0.05) : mat({ map: tex(v) }));
+    const headSkin = PA?.head ? null : solid(PA ? PA.hands : skin, seedBase + 10, 0.05); // presets: same skin as their hands
+    const hs = PA?.head ? headPart(PA.head.side, seedBase + 10) : headSkin;
+    const ht = PA?.head ? headPart(PA.head.top, seedBase + 17) : headSkin;
+    const hb = PA?.head ? headPart(PA.head.back, seedBase + 18) : headSkin;
+    box(D.head, [hs, hs, ht, hs, faceMat, hb], this.head, [0, hh / 2, 0]);
     this.faceMarker = new THREE.Object3D(); this.faceMarker.position.set(0, hh * 0.5, hd / 2); this.head.add(this.faceMarker);
     // The mouth (pixel rows 11-13 of 16 on the face): where a sigh's breath comes out.
     this.mouthMarker = new THREE.Object3D(); this.mouthMarker.position.set(0, hh * 0.28, hd / 2 + 0.02); this.head.add(this.mouthMarker);
@@ -198,6 +205,9 @@ export class BlockyBody {
       box([tw * 0.6, th * 0.3, 0.05], hatMat('#2b2d31', 45), this.chest, [0, th * 0.3, -td / 2 - 0.16]);
       for (const s of [-1, 1]) box([0.04, th * 0.9, 0.02], bp, this.chest, [s * tw * 0.28, th * 0.5, td / 2 + 0.01]);
     }
+
+    // ---------- a preset's extra pieces (ears and cape, straw hat, respirator...)
+    if (PA?.build) PA.build({ box, solid, mat, tex, head: this.head, chest: this.chest, hips: this.hips, arms: this.arms, hand: D.hand, hh, hw, hd, tw, th, td, lh, lw });
 
     // ---------- cup anchor (right hand)
     this.cupAnchor = new THREE.Object3D(); this.cupAnchor.position.set(0, 0.02, 0.1); this.arms[1].hand.add(this.cupAnchor);

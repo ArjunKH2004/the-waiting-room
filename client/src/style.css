@@ -361,3 +361,15 @@ body.ui-hidden #hud > #game-panel { visibility: visible; }
 .ae-acc-name { min-width: 7.5em; font-size: 13px; color: var(--ink-dim); }
 .ae-row .swatch.auto { font: 600 11px var(--mono); color: var(--ink); background: rgba(236,230,218,0.08); }
 .ae-row .swatch.auto[aria-pressed="true"] { background: rgba(236,230,218,0.18); }
+
+/* Character editor: Custom Look / Preset Characters */
+.ae-tabs { display: flex; gap: 6px; margin: 0 0 12px; position: sticky; top: 0; z-index: 1; background: inherit; padding-bottom: 6px; }
+.ae-tabs [role="tab"] { font-size: 14px; padding: 0.4em 1em; }
+.ae-tabs [role="tab"][aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.ae-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; align-content: start; }
+.ae-preset { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 6px 8px; border-radius: 12px; background: rgba(236,230,218,0.06); }
+.ae-preset img { width: 100%; aspect-ratio: 168 / 200; object-fit: contain; border-radius: 8px; background: radial-gradient(ellipse at 50% 35%, #30343b, #1a1c20); }
+.ae-preset span { font-size: 13px; }
+.ae-preset[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; background: rgba(244,196,48,0.12); }
+.ae-preset-note { grid-column: 1 / -1; font-size: 12px; color: var(--ink-dim); margin: 4px 0 0; }
+.ae-preset[aria-pressed="true"] span { color: var(--accent); font-weight: 600; }

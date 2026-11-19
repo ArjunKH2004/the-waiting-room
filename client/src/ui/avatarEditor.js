@@ -7,6 +7,7 @@ import {
   SKIN_TONES, EYES, BROWS, MOUTHS, HAIR, HAIR_COLORS, OUTFITS, OUTFIT_COLORS, HATS, GLASSES, EXTRAS, ACCESSORY_COLORS, COLOURABLE,
   DEFAULT_LOOK, validateLook, randomLook,
 } from '../../../shared/avatar.js';
+import { PRESETS } from '../../../shared/presets.js';
 
 const $ = (id) => document.getElementById(id);
 const LOOK_KEY = 'wr.look';
@@ -72,19 +73,47 @@ export function mountAvatarEditor({ canvas, root, initialLook = null, onChange =
   };
   loop();
 
-  // ---- options
+  // ---- two tabs: Custom Look (the usual options) and Preset Characters (a gallery)
   root.replaceChildren();
+  let custom = look.preset ? (savedCustomLook() || validateLook(DEFAULT_LOOK)) : look; // your own look, kept while you try presets
+  const tabs = document.createElement('div'); tabs.className = 'ae-tabs'; tabs.setAttribute('role', 'tablist');
+  const customBox = document.createElement('div'); customBox.className = 'ae-pane';
+  const presetBox = document.createElement('div'); presetBox.className = 'ae-pane ae-presets';
+  const tabBtn = (id, text) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.tab = id; b.textContent = text; b.onclick = () => setTab(id); return b; };
+  tabs.append(tabBtn('custom', 'Custom Look'), tabBtn('presets', 'Preset Characters'));
+  root.append(tabs, customBox, presetBox);
+  function setTab(id) {
+    for (const b of tabs.children) b.setAttribute('aria-selected', String(b.dataset.tab === id));
+    customBox.hidden = id !== 'custom'; presetBox.hidden = id !== 'presets';
+    if (id === 'custom' && look.preset) { look = custom; av.setLook(look); refresh(); onChange(look); } // back to your own look
+    if (id === 'presets') renderGallery();
+  }
+  function renderGallery() {
+    const thumbs = presetThumbs();
+    presetBox.replaceChildren(...PRESETS.map((p) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ae-preset';
+      b.setAttribute('aria-pressed', String(look.preset === p.id));
+      const img = new Image(); img.alt = ''; img.src = thumbs[p.id] || ''; const name = document.createElement('span'); name.textContent = p.label;
+      b.append(img, name);
+      b.onclick = () => { look = validateLook({ preset: p.id }); av.setLook(look); onChange(look); renderGallery(); };
+      return b;
+    }));
+    const note = document.createElement('p'); note.className = 'ae-preset-note';
+    note.textContent = 'Presets are complete looks and can\'t be changed. Your name stays your own. Switch back to Custom Look any time - it is kept for you.';
+    presetBox.append(note);
+  }
+
   const groups = [];
   const group = (title, build) => {
     const g = document.createElement('div'); g.className = 'ae-group';
     const h = document.createElement('h3'); h.textContent = title;
     const row = document.createElement('div'); row.className = 'ae-row'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', title);
-    g.append(h, row); root.append(g);
+    g.append(h, row); customBox.append(g);
     groups.push(() => build(row));
     build(row);
   };
   const refresh = () => groups.forEach((b) => b());
-  const apply = (patch) => { look = validateLook({ ...look, ...patch }); av.setLook(look); refresh(); onChange(look); };
+  const apply = (patch) => { look = validateLook({ ...custom, ...patch }); custom = look; saveCustomLook(custom); av.setLook(look); refresh(); onChange(look); };
   const choice = (field, list) => (row) => {
     row.replaceChildren(...list.map((id) => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label(field, id);
@@ -158,14 +187,45 @@ export function mountAvatarEditor({ canvas, root, initialLook = null, onChange =
     }));
   });
 
+  setTab(look.preset ? 'presets' : 'custom');
+
   return {
     getLook: () => look,
-    shuffle() { look = randomLook(); av.setLook(look); refresh(); onChange(look); },
+    shuffle() { look = custom = randomLook(); saveCustomLook(custom); setTab('custom'); av.setLook(look); refresh(); onChange(look); },
     dispose() { cancelAnimationFrame(raf); av.dispose(); renderer.dispose(); canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = canvas.onpointercancel = null; },
   };
 }
 
-export function saveLook(look) { try { localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch {} }
+export function saveLook(look) {
+  try { localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch {}
+  if (!look.preset) saveCustomLook(look);
+}
+/** Your own (custom) look is kept separately, so trying a preset never loses it. */
+const CUSTOM_KEY = 'wr.customLook';
+function saveCustomLook(look) { try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(look)); } catch {} }
+function savedCustomLook() { try { const l = JSON.parse(localStorage.getItem(CUSTOM_KEY)); return l && !l.preset ? validateLook(l) : null; } catch { return null; } }
+
+/** Small portraits of every preset for the gallery (drawn once, then kept). */
+let thumbCache = null;
+function presetThumbs() {
+  if (thumbCache) return thumbCache;
+  thumbCache = {};
+  const c = document.createElement('canvas'); c.width = 168; c.height = 200;
+  let r;
+  try { r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch { return thumbCache; }
+  r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xfff4e6, 0x404650, 1.7));
+  const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(1.5, 3, 3); scene.add(key);
+  const cam = new THREE.PerspectiveCamera(30, 168 / 200, 0.1, 20); cam.position.set(0, 1.0, 3.6); cam.lookAt(0, 0.82, 0);
+  for (const p of PRESETS) {
+    const av = new Avatar({ look: { preset: p.id } }); av.shadow.visible = false; av.root.rotation.y = 0.35; av.update(0.016);
+    scene.add(av.root); r.render(scene, cam); thumbCache[p.id] = c.toDataURL('image/png');
+    scene.remove(av.root); av.dispose();
+  }
+  r.dispose(); r.forceContextLoss?.();
+  return thumbCache;
+}
 export const validName = (name) => /[\p{L}\p{N}]/u.test(name);
 
 /** The full-screen editor used before entering (and its Done / Cancel). */
