@@ -15,6 +15,7 @@ import { SplitFlap } from './scene/splitflap.js';
 import { Avatar, GROUND_SHADOW, blobMat } from './avatar.js';
 import { buildChristmasTree, buildSnow, buildPillarLights } from './scene/festive.js';
 import { createLeanBean } from './npc.js';
+import { createCleaner } from './cleaner.js';
 import { MUSIC, musicPosition, trackAt } from '../../shared/music.js';
 import { api } from './api.js';
 import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES, TV, clampWalk, inCorridor } from '../../shared/config.js';
@@ -148,6 +149,14 @@ export class App {
         if (d < 12) this.audio.babble(text, { pitch: 1.15, volume: Math.max(0, 1 - d / 12) });
       },
     });
+    // Ray, the night cleaner (22:00-07:00 in-game): a lower, slower voice
+    this.cleaner = createCleaner(this.scene, {
+      onSpeak: (text, at) => {
+        if (this.mode !== 'lounge' || !this.self) return;
+        const d = Math.hypot(this.self.x - at.x, this.self.z - at.z);
+        if (d < 12) this.audio.babble(text, { pitch: 0.72, volume: Math.max(0, 1 - d / 12) });
+      },
+    });
     this.envCaptured = false;
   }
 
@@ -279,11 +288,12 @@ export class App {
     const rect = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera); ray.far = 40;
-    const roots = [this.lounge.group, this.leanBean.avatar.root, this.leanBean.stool];
+    const roots = [this.lounge.group, this.leanBean.avatar.root, this.leanBean.stool, this.cleaner.avatar.root, this.cleaner.bucket];
     const hit = ray.intersectObjects(roots, true).find((h) => h.object.visible && h.object.material?.blending !== THREE.AdditiveBlending && !h.object.isSprite);
     if (!hit) return null;
     const p = hit.point, s = this.self;
     let o = hit.object; while (o && !o.userData.interact) o = o.parent;
+    if (o?.userData.interact === 'cleaner') return { kind: 'cleaner', label: 'Say hello to Ray (he keeps working)', point: p };
     if (o?.userData.interact === 'talk') return { kind: 'talk', label: 'Talk to LeanBean (coffee, music, lights)', point: p };
     if (o?.userData.interact?.startsWith('game:')) {
       const game = o.userData.interact.slice(5);
@@ -343,6 +353,7 @@ export class App {
         else this.walkTo({ x: POINTS.kiosk.x, z: POINTS.kiosk.z + 1.0 }, () => this.hud.openKiosk(), 0.6);
         return true;
       case 'tv': this.hud.openTv?.(); return true;
+      case 'cleaner': this.cleaner.react('tap', s); return true;
       case 'remote': this.net.send({ t: 'tv', power: !!this.tvOff }); return true;
       case 'archive': this.hud.openArchive(); return true;
       case 'lists': this.hud.openArchive({ tab: t.tab || 'latest' }); return true;
@@ -504,12 +515,14 @@ export class App {
       this.hud.notice(m.power ? `${m.by} switched the TV ${this.tvOff ? 'off' : 'on'} with the remote.` : m.tv ? `${m.by} put a video on the TV.` : m.ended ? 'The video on the TV finished.' : `${m.by} stopped the video on the TV.`);
       if (m.power) this.audio.sfx('switch', this.heard(TV.x, TV.z));
       this.hud.tvChanged?.();
+      if (m.tv && !m.power) this.cleaner.react('tv');
     });
     on('lights', (m) => {
       this.lightsOff = !!m.off;
       this.hud.notice(`${m.by} asked LeanBean to turn the lights ${m.off ? 'off' : 'back on'}.`);
       this.audio.sfx('switch', this.heard(15.4, -9.6));
       this.leanBean.lights?.(m.off);
+      this.cleaner.react(m.off ? 'lightsOff' : 'lightsOn');
     });
     on('game', (m) => {
       const before = this.games.state(m.g);
@@ -535,12 +548,14 @@ export class App {
       const pan = ((PIANO.x - cam.x) * right.x + (PIANO.z - cam.z) * right.z) / Math.max(1, d);
       this.audio.pianoOn(m.id, m.n, { gain, pan });
       p.avatar.tapKey(m.n < 65 ? -1 : 1);
+      this.cleaner.react('piano', PIANO);
     });
     on('emote', (m) => {
       if (m.id === this.selfId) return;
       const p = this.players.get(m.id); if (!p) return;
       p.avatar.playEmote(m.e);
       this.audio.sfx(m.e, this.heard(p.x, p.z));
+      this.cleaner.react(m.e, p);
     });
     on('chat', (m) => {
       if (this.muted.has(m.id)) return;
@@ -623,8 +638,9 @@ export class App {
     const s = this.self; if (!s || s.seat != null || s.avatar.body.jumping) return;
     s.avatar.playEmote('jump'); this.net.send({ t: 'emote', e: 'jump' });
     this.audio.sfx('jump');
+    this.cleaner.react('jump', s);
   }
-  emote(e) { if (!this.self) return; this.self.avatar.playEmote(e); this.net.send({ t: 'emote', e }); this.audio.sfx(e); }
+  emote(e) { if (!this.self) return; this.self.avatar.playEmote(e); this.net.send({ t: 'emote', e }); this.audio.sfx(e); this.cleaner.react(e, this.self); }
 
   /** How loud, and from which side, a sound at (x, z) is for us: quieter with distance. */
   heard(x, z) {
@@ -699,7 +715,7 @@ export class App {
     if (on) this.audio.pianoOn(this.selfId, n); else this.audio.pianoOff(this.selfId, n);
     this.lounge.piano.press(n, on);
     this.hud.pianoKey(n, on);
-    if (on) this.self?.avatar.tapKey(n < 65 ? -1 : 1);
+    if (on) { this.self?.avatar.tapKey(n < 65 ? -1 : 1); this.cleaner.react('piano', PIANO); }
     this.net.send({ t: 'note', n, on: on ? 1 : 0 });
   }
 
@@ -883,7 +899,8 @@ export class App {
     if (this.self && this.mode === 'lounge') crowd.push({ id: this.selfId || 'me', x: this.self.x, z: this.self.z, name: this.selfName, self: true });
     if (this.mode === 'lounge') for (const p of this.players.values()) crowd.push({ id: p.id, x: p.x, z: p.z, name: p.name, self: false });
     this.leanBean.update(dt, crowd);
-    const doorMove = this.lounge.updateDoors(dt, crowd);
+    this.cleaner.update(dt, phase * 1440, crowd);
+    const doorMove = this.lounge.updateDoors(dt, this.cleaner.pos ? [...crowd, this.cleaner.pos] : crowd);
     if (doorMove && this.mode === 'lounge') this.audio.door(doorMove === 'open', this.heard(this.lounge.door.x, this.lounge.door.z));
     this.aircraft.update(now, this.clock, env, time);
 
