@@ -16,6 +16,7 @@ import { Avatar, GROUND_SHADOW, blobMat } from './avatar.js';
 import { buildChristmasTree, buildSnow, buildPillarLights } from './scene/festive.js';
 import { createLeanBean } from './npc.js';
 import { createCleaner } from './cleaner.js';
+import { buildGroundCrew } from './scene/groundCrew.js';
 import { MUSIC, musicPosition, trackAt } from '../../shared/music.js';
 import { api } from './api.js';
 import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES, TV, clampWalk, inCorridor } from '../../shared/config.js';
@@ -149,6 +150,7 @@ export class App {
         if (d < 12) this.audio.babble(text, { pitch: 1.15, volume: Math.max(0, 1 - d / 12) });
       },
     });
+    this.groundCrew = buildGroundCrew(this.scene);
     // Ray, the night cleaner (22:00-07:00 in-game): a lower, slower voice
     this.cleaner = createCleaner(this.scene, {
       onSpeak: (text, at) => {
@@ -903,6 +905,7 @@ export class App {
     const doorMove = this.lounge.updateDoors(dt, this.cleaner.pos ? [...crowd, this.cleaner.pos] : crowd);
     if (doorMove && this.mode === 'lounge') this.audio.door(doorMove === 'open', this.heard(this.lounge.door.x, this.lounge.door.z));
     this.aircraft.update(now, this.clock, env, time);
+    this.groundCrew.update(dt, now, this.clock, this.mode !== 'lounge' || !inCorridor(this.self?.x ?? 0));
 
     // Interior lighting: follows the daylight, fully on from 18:30 to 05:00 (in-game), and
     // LeanBean can turn it off for the whole lounge (the coffee corner stays lit).
