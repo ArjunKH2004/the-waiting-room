@@ -236,7 +236,7 @@ export class BlockyBody {
   }
 
   playEmote(e) {
-    if (e === 'jump') { if (!this.jumpY && this.sit < 0.1) this.jumpV = 4.2; return; }
+    if (e === 'jump') { if (!this.jumpY && this.sit < 0.1) this.jumpV = 4.9; return; } // about 1 m high
     this.emote = e; this.emoteT = 0;
   }
   get jumping() { return this.jumpY > 0 || this.jumpV > 0; }

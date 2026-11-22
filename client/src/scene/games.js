@@ -28,7 +28,7 @@ export function buildGames(group, colliders) {
     box(s + 0.12, 0.05, s + 0.12, wood, 0, TABLE_H - 0.025, 0, g);                // top
     box(s, 0.08, s, darkWood, 0, TABLE_H - 0.09, 0, g);                            // apron
     for (const dx of [-1, 1]) for (const dz of [-1, 1]) box(0.06, TABLE_H - 0.05, 0.06, darkWood, dx * (s / 2 - 0.05), (TABLE_H - 0.05) / 2, dz * (s / 2 - 0.05), g);
-    colliders.push([t.x - s / 2 - 0.08, t.z - s / 2 - 0.08, t.x + s / 2 + 0.08, t.z + s / 2 + 0.08]);
+    colliders.push([t.x - s / 2 - 0.08, t.z - s / 2 - 0.08, t.x + s / 2 + 0.08, t.z + s / 2 + 0.08, 0.76]);
     // the board: a canvas texture on the table top
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
     const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;

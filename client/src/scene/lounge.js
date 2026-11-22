@@ -189,7 +189,7 @@ export function buildLounge() {
     part(0.22, 0.62, L, fabricDark, 0.39, 0.53, 0);                              // back
     for (let i = 0; i < SOFA.seats; i++) part(0.14, 0.42, 0.62, fabric, 0.24, 0.62, (i - 1) * 0.68).rotation.z = 0.12; // back cushions
     for (const s of [-1, 1]) part(0.9, 0.5, 0.18, fabricDark, 0.05, 0.43, s * (L / 2 + 0.06));             // arms
-    colliders.push([SOFA.x - 0.42, SOFA.z - L / 2 - 0.16, SOFA.x + 0.52, SOFA.z + L / 2 + 0.16]);
+    colliders.push([SOFA.x - 0.42, SOFA.z - L / 2 - 0.16, SOFA.x + 0.52, SOFA.z + L / 2 + 0.16, 0.84]);
     // teapoy: a low round wooden table with a couple of things on it
     const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.55 });
     const t = new THREE.Group(); t.position.set(TEAPOY.x, 0, TEAPOY.z); group.add(t);
@@ -207,7 +207,7 @@ export function buildLounge() {
     const hit = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.34), new THREE.MeshBasicMaterial({ visible: false })); remote.add(hit);
     remote.userData.interact = 'remote';
     t.traverse((o) => { o.castShadow = o.receiveShadow = true; });
-    colliders.push([TEAPOY.x - 0.55, TEAPOY.z - 0.55, TEAPOY.x + 0.55, TEAPOY.z + 0.55]);
+    colliders.push([TEAPOY.x - 0.55, TEAPOY.z - 0.55, TEAPOY.x + 0.55, TEAPOY.z + 0.55, 0.47]);
   }
   const tv = new THREE.Group(); tv.position.set(TV.x, TV.y, TV.z); tv.rotation.y = Math.PI / 2; group.add(tv); // screen faces +x
   {
@@ -450,7 +450,7 @@ function buildSeating(seats, M) {
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.42), M.steel); arm.position.set(ax, 0.66, z); meshes.push(arm);
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), M.steel); post.position.set(ax, 0.56, z + 0.12 * (list[0].yaw ? -1 : 1)); meshes.push(post);
     }
-    colliders.push([x0, z - 0.4, x1, z + 0.4]);
+    colliders.push([x0, z - 0.4, x1, z + 0.4, 1.15]); // seat rows: backs too tall to jump
   }
 
   for (const s of armchairs) {
@@ -461,7 +461,7 @@ function buildSeating(seats, M) {
     for (const dx of [-0.42, 0.42]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.25, 0.8), M.cushion2); arm.position.set(dx, 0.55, 0); g.add(arm); }
     g.traverse((o) => { o.castShadow = o.receiveShadow = true; });
     g.position.set(s.x, 0, s.z); g.rotation.y = s.yaw; meshes.push(g);
-    colliders.push([s.x - 0.5, s.z - 0.5, s.x + 0.5, s.z + 0.5]);
+    colliders.push([s.x - 0.5, s.z - 0.5, s.x + 0.5, s.z + 0.5, 0.83]);
   }
   // Recliners: a leather chair with the back tipped right back and the footrest up
   // (the same angles as the lying pose, so whoever lies on one fits it).
@@ -480,7 +480,7 @@ function buildSeating(seats, M) {
     for (const dx of [-0.37, 0.37]) part(0.1, 0.24, 0.72, leatherDark, dx, 0.42, -0.02); // armrests
     g.traverse((o) => { o.castShadow = o.receiveShadow = true; });
     g.position.set(s.x, 0, s.z); g.rotation.y = s.yaw; meshes.push(g);
-    colliders.push([s.x - 0.42, s.z - 0.85, s.x + 0.42, s.z + 0.82]);
+    colliders.push([s.x - 0.42, s.z - 0.85, s.x + 0.42, s.z + 0.82, 0.9]);
   }
   for (const s of stools) {
     const g = new THREE.Group();

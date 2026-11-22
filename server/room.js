@@ -227,7 +227,7 @@ export class World {
     }
   }
 
-  onState(p, { x, z, ry, a }) {
+  onState(p, { x, z, ry, a, y }) {
     if (![x, z, ry].every(Number.isFinite)) return;
     if (p.seat != null) return; // seated visitors don't move
     const now = Date.now();
@@ -241,6 +241,7 @@ export class World {
       return;
     }
     p.x = nx; p.z = nz; p.ry = ry % (Math.PI * 2);
+    p.y = Number.isFinite(y) ? Math.min(1.2, Math.max(0, y)) : 0; // standing on low furniture
     p.anim = ANIMS.has(a) && a !== 'sit' ? a : 'idle';
     p.lastMoveAt = now;
     p.dirty = true;
@@ -255,7 +256,7 @@ export class World {
     const was = p.seat;
     if (was != null) p.lounge.seats.delete(was);
     p.lounge.seats.set(s.id, p.id);
-    p.seat = s.id; p.x = s.x; p.z = s.z; p.ry = s.yaw; p.anim = 'sit';
+    p.seat = s.id; p.x = s.x; p.z = s.z; p.ry = s.yaw; p.anim = 'sit'; p.y = 0;
     p.lounge.send({ t: 'seat', id: p.id, seat: s.id });
     if (was != null && was !== s.id) this.leftGameSeat(p.lounge, was); // moved straight from a game chair
     if (s.game === 'ludo') this.setLudoHost(p.lounge, s.side);
@@ -437,7 +438,7 @@ export class World {
       for (const p of l.players.values()) {
         if (!p.dirty) continue;
         p.dirty = false;
-        states.push([p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.ry.toFixed(3), p.anim]);
+        states.push([p.id, +p.x.toFixed(2), +p.z.toFixed(2), +p.ry.toFixed(3), p.anim, +(p.y || 0).toFixed(2)]);
       }
       if (states.length) l.send({ t: 'states', s: states });
     }

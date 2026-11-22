@@ -61,6 +61,7 @@ export class App {
     this.selfId = null;
     this.self = null;
     this.input = { keys: new Set(), dragging: false, lastX: 0, lastY: 0 };
+    this.camMode = (() => { try { const m = localStorage.getItem('wr.camMode'); return ['free', 'follow', 'first'].includes(m) ? m : 'free'; } catch { return 'free'; } })();
     this.pianoDown = new Map(); // piano keys held: KeyboardEvent.code -> MIDI note
     this.cam = { yaw: Math.PI, pitch: 0.22, dist: 4.4, intro: 0, lookedAt: 0 };
     this.lastSent = { x: 0, z: 0, ry: 0, a: '', t: 0 };
@@ -212,6 +213,7 @@ export class App {
       else if (k === 'r') this.hud.openArchive();
       else if (k === 'c') { e.preventDefault(); this.input.keys.clear(); this.hud.openBubble((t, done) => this.sendDraft(t, done)); }
       else if (k === 'l') this.hud.openOptions('identity');
+      else if (k === 'v') this.cycleCamera();
     });
     window.addEventListener('keyup', (e) => {
       this.input.keys.delete(e.key.toLowerCase());
@@ -474,10 +476,10 @@ export class App {
     on('away', (m) => { const p = this.players.get(m.id); if (p) p.away = m.away; });
     on('count', (m) => this.hud.setCounts(m.lounge, m.total));
     on('states', (m) => {
-      for (const [id, x, z, ry, a] of m.s) {
+      for (const [id, x, z, ry, a, y] of m.s) {
         if (id === this.selfId) continue;
         const p = this.players.get(id); if (!p) continue;
-        p.tx = x; p.tz = z; p.tr = ry; p.anim = a; p.away = false;
+        p.tx = x; p.tz = z; p.tr = ry; p.anim = a; p.away = false; p.ty = y || 0;
       }
     });
     on('seat', (m) => {
@@ -746,7 +748,7 @@ export class App {
     if (s.seat != null) {
       if (!this.standSent && this.input.keys.size) { this.standSent = true; this.net.send({ t: 'stand' }); setTimeout(() => { this.standSent = false; }, 800); }
       const seat = SEATS[s.seat];
-      s.x = seat.x; s.z = seat.z; s.ry = seat.yaw; s.speed = 0;
+      s.x = seat.x; s.z = seat.z; s.ry = seat.yaw; s.speed = 0; s.y = 0;
       return;
     }
     const k = this.input.keys;
@@ -760,9 +762,11 @@ export class App {
       const dx = (fz * Math.sin(yaw) + fx * Math.cos(yaw)) / len, dz = (fz * Math.cos(yaw) - fx * Math.sin(yaw)) / len;
       const v = k.has('shift') ? SPRINT_SPEED : WALK_SPEED;
       s.x += dx * v * dt; s.z += dz * v * dt;
-      const target = Math.atan2(dx, dz);
-      const diff = ((target - s.ry + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-      s.ry += diff * Math.min(1, dt * 10);
+      if (this.camMode === 'free') { // free look: turn to face where you walk
+        const target = Math.atan2(dx, dz);
+        const diff = ((target - s.ry + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+        s.ry += diff * Math.min(1, dt * 10);
+      }
       s.speed = v;
     } else if (this.goal) {
       const g = this.goal;
@@ -778,14 +782,22 @@ export class App {
         if (d < g.best - 0.05) { g.best = d; g.stuckT = 0; } else if ((g.stuckT += dt) > 1.2) this.goal = null;
       }
     }
+    // Behind-the-character and first-person cameras: you face where the camera looks
+    // (the mouse turns you), and keys move you relative to that, strafing sideways.
+    if (this.camMode !== 'free' && !this.goal) {
+      const diff = ((this.cam.yaw + Math.PI - s.ry + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      s.ry += diff * Math.min(1, dt * 14);
+    }
     if (this.marker?.visible) {
       if (!this.goal) { this.marker.material.opacity -= dt * 3; if (this.marker.material.opacity <= 0) this.marker.visible = false; }
     }
     this.collide(s);
   }
   collide(s) {
+    const feet = (s.y || 0) + (s.avatar.body.jumpY || 0);   // how high your feet are right now
     for (let iter = 0; iter < 2; iter++) {
-      for (const [x0, z0, x1, z1] of this.colliders) {
+      for (const [x0, z0, x1, z1, h] of this.colliders) {
+        if (h != null && feet >= h - 0.06) continue;            // high enough: over (or onto) it
         const cx = Math.max(x0, Math.min(s.x, x1)), cz = Math.max(z0, Math.min(s.z, z1));
         const dx = s.x - cx, dz = s.z - cz; const d = Math.hypot(dx, dz);
         if (d < RADIUS) {
@@ -798,15 +810,24 @@ export class App {
       }
       ({ x: s.x, z: s.z } = clampWalk(s.x, s.z)); // the lounge, the doorway and the arrivals corridor
     }
+    // Standing on low furniture: land on top of it when coming down, drop off when walking off.
+    let support = 0;
+    for (const [x0, z0, x1, z1, h] of this.colliders) if (h != null && feet >= h - 0.06 && s.x > x0 && s.x < x1 && s.z > z0 && s.z < z1) support = Math.max(support, h);
+    const body = s.avatar.body, base = s.y || 0;
+    if (support !== base) {
+      const total = base + body.jumpY;
+      if (support > base) { if (total >= support - 0.06) { s.y = support; body.jumpY = Math.max(0, total - support); } }
+      else { s.y = support; body.jumpY = total - support; if (body.jumpV > 0 && body.jumpY === 0) body.jumpV = 0; } // walked off the edge: fall
+    }
   }
   sendState(now) {
     const s = this.self; if (!s || s.seat != null) return;
     const a = s.speed > 0 ? 'walk' : 'idle';
     const L = this.lastSent;
-    const changed = Math.abs(L.x - s.x) > 0.01 || Math.abs(L.z - s.z) > 0.01 || Math.abs(L.ry - s.ry) > 0.02 || L.a !== a;
+    const changed = Math.abs(L.x - s.x) > 0.01 || Math.abs(L.z - s.z) > 0.01 || Math.abs(L.ry - s.ry) > 0.02 || L.a !== a || Math.abs((L.y || 0) - (s.y || 0)) > 0.02;
     if ((changed && now - L.t > 100) || now - L.t > 3000) {
-      this.net.send({ t: 'state', x: +s.x.toFixed(3), z: +s.z.toFixed(3), ry: +s.ry.toFixed(3), a });
-      Object.assign(L, { x: s.x, z: s.z, ry: s.ry, a, t: now });
+      this.net.send({ t: 'state', x: +s.x.toFixed(3), z: +s.z.toFixed(3), ry: +s.ry.toFixed(3), a, y: +(s.y || 0).toFixed(2) });
+      Object.assign(L, { x: s.x, z: s.z, ry: s.ry, a, t: now, y: s.y || 0 });
     }
   }
 
@@ -821,12 +842,26 @@ export class App {
       return;
     }
     const s = this.self;
-    const target = new THREE.Vector3(s.x, s.seat != null ? 1.35 : 1.6, s.z);
+    const target = new THREE.Vector3(s.x, (s.seat != null ? 1.35 : 1.6) + (s.y || 0), s.z);
+    // Locked cameras follow your facing when something else turns you (walking to a spot, sitting down).
+    if (this.camMode !== 'free' && (this.goal || s.seat != null)) {
+      const d = ((s.ry + Math.PI - this.cam.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      this.cam.yaw += d * Math.min(1, dt * 4);
+    }
     const { yaw, pitch, dist } = this.cam;
     // Zoom (hold middle mouse): look from the character's eyes with a narrow lens.
     this.zoomT = (this.zoomT || 0) + ((this.zoomHeld ? 1 : 0) - (this.zoomT || 0)) * Math.min(1, dt * 12);
     const fov = NORMAL_FOV + (ZOOM_FOV - NORMAL_FOV) * this.zoomT;
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    if (this.camMode === 'first') {
+      // First person: from your eyes, looking where the mouse points; your own body is hidden.
+      const fwd = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+      const eye = target.clone().add(new THREE.Vector3(0, 0.08, 0)).addScaledVector(new THREE.Vector3(fwd.x, 0, fwd.z).normalize(), 0.22);
+      cam.position.copy(eye);
+      cam.lookAt(eye.clone().add(fwd));
+      s.avatar.root.visible = false;
+      return;
+    }
     if (this.zoomT > 0.02) {
       const fwd = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
       const eye = target.clone().add(new THREE.Vector3(0, 0.05, 0));
@@ -866,6 +901,16 @@ export class App {
       GROUND_SHADOW.stretch = 0;
       blobMat.opacity = 0.18;
     }
+  }
+
+  /** V: free look -> behind the character -> first person. */
+  cycleCamera() {
+    const modes = ['free', 'follow', 'first'], names = { free: 'Camera: free look', follow: 'Camera: behind your character', first: 'Camera: first person' };
+    this.camMode = modes[(modes.indexOf(this.camMode) + 1) % modes.length];
+    try { localStorage.setItem('wr.camMode', this.camMode); } catch {}
+    if (this.camMode !== 'free' && this.self) this.cam.yaw = this.self.ry + Math.PI; // start looking where you face
+    if (this.camMode !== 'first' && this.self) this.self.avatar.root.visible = true;
+    this.hud.notice(names[this.camMode] + ' (V to change)');
   }
 
   /** Keep the camera inside the space the character is in (the lounge, or the corridor). */
@@ -951,7 +996,7 @@ export class App {
       this.moveSelf(dt);
       const s = this.self;
       const seat = s.seat != null ? SEATS[s.seat] : null;
-      s.avatar.root.position.set(s.x, 0, s.z);
+      s.avatar.root.position.set(s.x, s.y || 0, s.z);
       s.avatar.root.rotation.y = s.ry;
       const sAir = s.avatar.body.jumping;
       s.avatar.update(dt, { speed: s.speed, sitting: !!seat, piano: !!seat?.piano, recline: !!seat?.recline, wiggle: !!seat && !seat.piano && !seat.recline, seatHeight: seatHeight(seat) });
@@ -976,7 +1021,8 @@ export class App {
       const v = Math.hypot(p.x - px, p.z - pz) / Math.max(dt, 1e-3);
       p.speed += ((p.anim === 'walk' ? Math.max(v, 1.5) : v > 0.3 ? v : 0) - p.speed) * Math.min(1, dt * 6);
       const seat = p.seat != null ? SEATS[p.seat] : null;
-      p.avatar.root.position.set(p.x, 0, p.z);
+      p.y = (p.y || 0) + ((p.ty || 0) - (p.y || 0)) * Math.min(1, dt * 10);
+      p.avatar.root.position.set(p.x, p.y, p.z);
       p.avatar.root.rotation.y = p.ry;
       const pAir = p.avatar.body.jumping;
       p.avatar.update(dt, { speed: seat ? 0 : p.speed, sitting: !!seat, piano: !!seat?.piano, recline: !!seat?.recline, wiggle: !!seat && !seat.piano && !seat.recline, seatHeight: seatHeight(seat) });
