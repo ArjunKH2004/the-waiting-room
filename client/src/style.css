@@ -373,3 +373,16 @@ body.ui-hidden #hud > #game-panel { visibility: visible; }
 .ae-preset[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; background: rgba(244,196,48,0.12); }
 .ae-preset-note { grid-column: 1 / -1; font-size: 12px; color: var(--ink-dim); margin: 4px 0 0; }
 .ae-preset[aria-pressed="true"] span { color: var(--accent); font-weight: 600; }
+
+/* Leaving: the lounge fades to black and a few lines appear one after another */
+.exit-seq { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: #050506; opacity: 0; transition: opacity 1.2s ease; pointer-events: none; text-align: center; padding: 24px; }
+.exit-seq.on { opacity: 1; pointer-events: auto; }
+.exit-seq.done { opacity: 0; transition: opacity 0.9s ease; }
+.exit-seq p { margin: 0; font-size: clamp(18px, 2.4vw, 28px); color: #ece6da; opacity: 0; transform: translateY(6px); transition: opacity 1.1s ease, transform 1.1s ease; }
+.exit-seq p.exit-last { color: var(--accent); font-size: clamp(15px, 1.8vw, 20px); margin-top: 10px; }
+.exit-seq.on p { opacity: 1; transform: none; }
+.exit-seq.on p:nth-child(1) { transition-delay: 0.6s; }
+.exit-seq.on p:nth-child(2) { transition-delay: 2.0s; }
+.exit-seq.on p:nth-child(3) { transition-delay: 3.4s; }
+.exit-seq.on p:nth-child(4) { transition-delay: 4.8s; }

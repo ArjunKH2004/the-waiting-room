@@ -151,11 +151,28 @@ async function boot() {
   $('tv-off').onclick = () => { net.send({ t: 'tv', off: true }); $('tvdlg').close(); };
   // The goodbye screen's Credits window shows the same text as the Credits tab in Options.
   $('cr-body').replaceChildren(...[...document.querySelector('.o-credits').children].map((n) => n.cloneNode(true)));
+  // Leaving: fade the lounge out, show a few lines one after another, then the goodbye screen.
+  let leaving = false;
   $('o-leave').onclick = () => {
-    closeOptions();
-    app.leave(); hud.hide();
-    $('farewell').hidden = false;
+    if (leaving) return; leaving = true;
+    closeOptions(); hud.hide();
+    const seq = $('exit-seq'); seq.hidden = false; seq.classList.remove('done');
+    requestAnimationFrame(() => seq.classList.add('on'));
+    app.leave();                       // you leave the lounge for everyone straight away
+    setTimeout(() => {
+      $('farewell').hidden = false;
+      seq.classList.remove('on'); seq.classList.add('done');
+      setTimeout(() => { seq.hidden = true; seq.classList.remove('done'); leaving = false; }, 900);
+    }, 6200);
   };
+  // Closing the tab or window while in the lounge: the browser asks "Leave site?" first.
+  // (Browsers show their own fixed wording and close the tab straight away if you confirm -
+  // a page can't change the message or play anything after that.)
+  window.addEventListener('beforeunload', (e) => {
+    if (app.mode !== 'lounge' || leaving || window.__reloadingForUpdate) return;
+    e.preventDefault(); e.returnValue = 'Do you want to stop waiting?';
+    return e.returnValue;
+  });
   $('farewell-back').onclick = () => { $('farewell').hidden = true; enter(); };
   window.addEventListener('pagehide', () => net.leave());
   // A new deploy reloads open pages (at a calm moment: not mid-game, mid-message or in a menu).

@@ -27,6 +27,7 @@ export function watchForUpdates({ isBusy = () => false, notice = () => {}, net =
       return;
     }
     notice('The lounge has been updated - refreshing…');
+    window.__reloadingForUpdate = true; // no "leave site?" prompt for an update
     setTimeout(() => location.reload(), 1500);
   }
   setInterval(check, 60_000);
