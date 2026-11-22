@@ -5,6 +5,7 @@
 // what people do near him while he keeps working. Not a visitor - never counted or listed.
 import * as THREE from 'three';
 import { Avatar } from './avatar.js';
+import { assetUrl } from './api.js';
 
 const LOOK = {
   skin: 'brown', eyes: 'sleepy', brows: 'thick', mouth: 'soft', hair: 'short', hairColor: 'ash',
@@ -136,9 +137,23 @@ export function createCleaner(scene, { onSpeak } = {}) {
   scene.add(bucket); bucket.visible = false;
   // the yellow "wet floor" sign he leaves a little way behind him
   const sign = new THREE.Group();
-  const signTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 96; const g = c.getContext('2d'); g.fillStyle = '#f2c230'; g.fillRect(0, 0, 64, 96); g.fillStyle = '#1d1e21'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText('CAUTION', 32, 22); g.fillText('WET', 32, 62); g.fillText('FLOOR', 32, 78); g.beginPath(); g.moveTo(32, 30); g.lineTo(44, 50); g.lineTo(20, 50); g.closePath(); g.lineWidth = 3; g.strokeStyle = '#1d1e21'; g.stroke(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  const panelMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.6 });
-  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.6, 0.01), panelMat); p.position.set(0, 0.3, s * 0.11); p.rotation.x = s * 0.35; sign.add(p); }
+  // A proper A-frame: two panels leaning together, meeting at the top under a little handle.
+  // Your sign artwork on the outside of each panel, plain yellow plastic elsewhere.
+  const signTex = new THREE.TextureLoader().load(assetUrl('textures/wet-floor.jpg'));
+  signTex.colorSpace = THREE.SRGBColorSpace; signTex.anisotropy = 4;
+  const face = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.55 });
+  const plastic = new THREE.MeshStandardMaterial({ color: 0xe8e000, roughness: 0.55 });
+  const PW = 0.34, PH = 0.56, TILT = 0.2;               // panel size (m), lean from vertical
+  for (const side of [-1, 1]) {
+    // faces: +x, -x, +y, -y, +z (front), -z (back); the outside face shows the artwork
+    const mats = [plastic, plastic, plastic, plastic, side > 0 ? face : plastic, side > 0 ? plastic : face];
+    const p = new THREE.Mesh(new THREE.BoxGeometry(PW, PH, 0.012), mats);
+    p.position.set(0, Math.cos(TILT) * PH / 2, side * Math.sin(TILT) * PH / 2);
+    p.rotation.x = -side * TILT;                          // tops lean in and meet
+    sign.add(p);
+  }
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(PW * 0.55, 0.045, 0.05), plastic);
+  handle.position.y = Math.cos(TILT) * PH + 0.02; sign.add(handle);
   sign.traverse((o) => { o.castShadow = true; });
   scene.add(sign); sign.visible = false;
 
