@@ -93,11 +93,39 @@ export function createCleaner(scene, { onSpeak } = {}) {
   // the mop, held in front of him, and his bucket on wheels
   const wood = new THREE.MeshStandardMaterial({ color: 0x9a7a52, roughness: 0.7 });
   const mopHead = new THREE.MeshStandardMaterial({ color: 0xd8d2c2, roughness: 1 });
-  const mop = new THREE.Group();
-  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.35, 8), wood); stick.position.y = 0.62; stick.rotation.x = 0.45; mop.add(stick);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.16), mopHead); head.position.set(0, 0.035, 0.32); mop.add(head);
-  for (let i = 0; i < 7; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.03, 0.2), mopHead); s.position.set(-0.15 + i * 0.05, 0.015, 0.34); mop.add(s); }
-  mop.position.set(0.12, 0, 0.34); av.root.add(mop);
+  // The mop is posed every frame: its head on the floor in front of him, the handle running
+  // up through both of his hands (so it always sits in his grip, whatever the sweep).
+  const mop = new THREE.Group(); av.root.add(mop);
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 8), wood); stick.castShadow = true; mop.add(stick);
+  const headG = new THREE.Group(); mop.add(headG);
+  const ferrule = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.06), new THREE.MeshStandardMaterial({ color: 0x8a8d93, roughness: 0.4, metalness: 0.6 })); ferrule.position.y = 0.06; headG.add(ferrule);
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.13), mopHead); pad.position.y = 0.025; headG.add(pad);
+  for (let i = 0; i < 11; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.035, 0.3), mopHead); st.position.set(-0.2 + i * 0.04, 0.017, (i % 2 ? 0.03 : -0.03)); st.rotation.y = (i - 5) * 0.05; headG.add(st); } // a shaggy string mop
+  headG.traverse((o) => { o.castShadow = true; });
+  const Y = new THREE.Vector3(0, 1, 0), tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), grip = new THREE.Vector3(), headP = new THREE.Vector3(), dir = new THREE.Vector3();
+  /** Lean into the work and put both hands on the handle; sweep: -1..1 (left..right). */
+  function poseMopping(sweep, working) {
+    const b = av.body;
+    b.chest.rotation.x += working ? 0.27 : 0.12;               // bent over the mop
+    b.head.rotation.x += working ? 0.28 : 0.1;                 // eyes on the floor
+    b.chest.rotation.y = sweep * (working ? 0.22 : 0);         // shoulders turn with each stroke
+    for (const A of b.arms) {                                   // both arms forward and in, onto the handle
+      A.sh.rotation.x = working ? -1.05 + A.side * sweep * 0.12 : -0.8;
+      A.sh.rotation.z = -A.side * 0.32 + sweep * 0.08;
+    }
+    // where his hands are now, in his own space -> the handle runs from the mop head through them
+    av.root.updateMatrixWorld(true);
+    const [h1, h2] = b.arms.map((A) => A.hand);
+    av.root.worldToLocal(h1.getWorldPosition(tmpA)); av.root.worldToLocal(h2.getWorldPosition(tmpB));
+    grip.copy(tmpA).add(tmpB).multiplyScalar(0.5);
+    headP.set(sweep * 0.34, working ? 0.0 : 0.22, working ? 0.78 : 0.55);
+    dir.copy(grip).sub(headP); const toGrip = dir.length(); dir.normalize();
+    const len = toGrip + 0.32;                                  // a bit of handle above his hands
+    stick.scale.set(1, len, 1);
+    stick.position.copy(headP).addScaledVector(dir, len / 2 + 0.05);
+    stick.quaternion.setFromUnitVectors(Y, dir);
+    headG.position.copy(headP); headG.rotation.set(0, -sweep * 0.5, 0);
+  }
   const bucket = new THREE.Group();
   const yel = new THREE.MeshStandardMaterial({ color: 0xe2b53a, roughness: 0.6 });
   const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.34), yel); b1.position.y = 0.25; bucket.add(b1);
@@ -138,9 +166,8 @@ export function createCleaner(scene, { onSpeak } = {}) {
       av.root.rotation.y += d * Math.min(1, dt * 2);
       // mopping: the mop swings side to side in front of him; walking home it's carried
       mopT += dt;
-      if (at.mopping) { mop.rotation.y = Math.sin(mopT * 2.2) * 0.45; mop.position.x = 0.12 + Math.sin(mopT * 2.2) * 0.12; mop.visible = true; }
-      else { mop.rotation.y = 0; mop.position.x = 0.12; }
-      av.update(dt, { speed: at.mopping ? 0.45 : 1.6 });
+      av.update(dt, { speed: at.mopping ? 0.35 : 1.6 });
+      poseMopping(at.mopping ? Math.sin(mopT * 1.9) : 0, at.mopping);
       // the bucket trundles along just behind him
       const back = along(Math.max(0, (at.f < GO_HOME ? at.f / GO_HOME * MOP_LEN : MOP_LEN + (at.f - GO_HOME) / (1 - GO_HOME) * (TOTAL - MOP_LEN)) - 0.8));
       bucket.position.set(back.x + Math.cos(back.ry) * 0.45, 0, back.z - Math.sin(back.ry) * 0.45); bucket.rotation.y = back.ry;
