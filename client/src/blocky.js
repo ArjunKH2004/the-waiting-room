@@ -237,8 +237,10 @@ export class BlockyBody {
 
   playEmote(e) {
     if (e === 'jump') { if (!this.jumpY && this.sit < 0.1) this.jumpV = 4.9; return; } // about 1 m high
-    this.emote = e; this.emoteT = 0;
+    this.emote = e; this.emoteT = 0; this.emoteLen = null;
   }
+  /** A two-person action (handshake, highfive, fistbump, hug), played in step with a partner. */
+  playCoop(kind, len) { this.emote = 'co:' + kind; this.emoteT = 0; this.emoteLen = len; }
   get jumping() { return this.jumpY > 0 || this.jumpV > 0; }
 
   /** A note was played at the piano: one hand taps (low notes left hand, high right). */
@@ -332,7 +334,7 @@ export class BlockyBody {
     if (this.emote) {
       this.emoteT += dt;
       const t = this.emoteT;
-      const len = this.emote === 'dance' ? 4.2 : 2.4;
+      const len = this.emoteLen || (this.emote === 'dance' ? 4.2 : 2.4);
       const env = Math.min(1, t * 4) * Math.min(1, Math.max(0, (len - t) * 3));
       const R = this.arms[1], Lf = this.arms[0];
       switch (this.emote) {
@@ -357,6 +359,42 @@ export class BlockyBody {
           this.inner.position.y += Math.abs(Math.sin(beat)) * 0.07 * env;
           for (const L of this.legs) L.hip.rotation.x += Math.sin(beat + (L.side > 0 ? 0 : Math.PI)) * 0.18 * env;
           break;
+        }
+        // ---- two-person actions (the partner plays the same one, facing us). The right arm
+        // (arms[1]) reaches forward and in towards the middle, where the partner's hand is.
+        case 'co:handshake': {
+          const pump = t > 0.55 && t < 2.0 ? Math.sin((t - 0.55) * 13) * 0.14 : 0;
+          R.sh.rotation.x = THREE.MathUtils.lerp(R.sh.rotation.x, -1.12 + pump, env);
+          R.sh.rotation.z = THREE.MathUtils.lerp(R.sh.rotation.z, -R.side * 0.5, env);
+          this.head.rotation.x = Math.sin(t * 4) * 0.06 * env;
+          this.chest.rotation.x += 0.06 * env; break;
+        }
+        case 'co:highfive': {
+          // raise the hand, swing in for the slap at 0.55 s, a little bounce, then down
+          const slap = Math.max(0, 1 - Math.abs(t - 0.55) / 0.12);
+          R.sh.rotation.x = THREE.MathUtils.lerp(R.sh.rotation.x, -2.4 + slap * 0.35, env);
+          R.sh.rotation.z = THREE.MathUtils.lerp(R.sh.rotation.z, -R.side * 0.42, env);
+          this.chest.rotation.x += slap * 0.08;
+          this.inner.position.y += Math.max(0, Math.sin(Math.min(1, Math.max(0, (t - 0.55) / 0.35)) * Math.PI)) * 0.08;
+          this.head.rotation.x -= 0.12 * env; break;
+        }
+        case 'co:fistbump': {
+          // fists meet at 0.6 s, then both hands "explode" open upwards
+          const reach = Math.min(1, t / 0.6), boom = Math.min(1, Math.max(0, (t - 0.85) / 0.3));
+          R.sh.rotation.x = THREE.MathUtils.lerp(R.sh.rotation.x, THREE.MathUtils.lerp(-1.1 - reach * 0.38, -2.5, boom), env);
+          R.sh.rotation.z = THREE.MathUtils.lerp(R.sh.rotation.z, -R.side * 0.42 * (1 - boom) + R.side * 0.5 * boom, env);
+          this.chest.rotation.x += (reach * (1 - boom)) * 0.08;
+          this.head.rotation.x -= 0.15 * boom * env; break;
+        }
+        case 'co:hug': {
+          // arms round each other, a slow side-to-side sway, heads tipped
+          const sway = Math.sin(Math.max(0, t - 0.4) * 2.6) * 0.07;
+          for (const A of [R, Lf]) {
+            A.sh.rotation.x = THREE.MathUtils.lerp(A.sh.rotation.x, -1.38 + (A.side > 0 ? 0.12 : -0.08), env);
+            A.sh.rotation.z = THREE.MathUtils.lerp(A.sh.rotation.z, -A.side * 0.78, env);
+          }
+          this.chest.rotation.z = sway * env; this.chest.rotation.x += 0.2 * env;
+          this.head.rotation.z = 0.3 * env; this.head.rotation.y = 0.35 * env; this.head.rotation.x = 0.1 * env; break;
         }
         case 'sigh': {
           const k = Math.sin(Math.min(1, t / 2.4) * Math.PI);

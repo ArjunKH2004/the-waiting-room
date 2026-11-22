@@ -387,3 +387,21 @@ body.ui-hidden #hud > #game-panel { visibility: visible; }
 .exit-seq.on p:nth-child(2) { transition-delay: 2.0s; }
 .exit-seq.on p:nth-child(3) { transition-delay: 3.4s; }
 .exit-seq.on p:nth-child(4) { transition-delay: 4.8s; }
+
+/* Two-person actions: pick one to offer, or accept someone's offer */
+.coop-card { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 8;
+  background: rgba(21, 23, 26, 0.94); border: 1px solid rgba(244, 196, 48, 0.55); border-radius: 14px; padding: 14px 18px 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); animation: tip-in 0.35s ease both; transition: opacity 0.3s, transform 0.3s;
+  text-align: center; max-width: calc(100vw - 32px); overflow: hidden; }
+.coop-card.gone { opacity: 0; transform: translate(-50%, 10px); }
+.coop-title { font-size: 18px; color: #fff; margin-bottom: 10px; }
+.coop-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.coop-btn { font: inherit; font-size: 14px; color: #fff; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line);
+  border-radius: 10px; padding: 7px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+.coop-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.coop-btn kbd { font-family: var(--mono); font-size: 12px; background: rgba(255, 255, 255, 0.14); border-radius: 5px; padding: 1px 6px; }
+.coop-btn.yes { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.coop-btn.yes kbd { background: rgba(0, 0, 0, 0.15); }
+.coop-btn.quiet { margin-top: 8px; background: none; border-color: transparent; color: var(--ink-dim); }
+.coop-row .coop-btn.quiet { margin-top: 0; }
+.coop-timer { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accent); transform-origin: left; }

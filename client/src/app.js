@@ -19,7 +19,8 @@ import { createCleaner } from './cleaner.js';
 import { buildGroundCrew } from './scene/groundCrew.js';
 import { MUSIC, musicPosition, trackAt } from '../../shared/music.js';
 import { api } from './api.js';
-import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES, TV, clampWalk, inCorridor } from '../../shared/config.js';
+import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES, TV, COOP, COOP_RANGE, clampWalk, inCorridor } from '../../shared/config.js';
+import { createCoopUi } from './ui/coop.js';
 
 // Piano keys (physical key positions, so it works on any keyboard layout), one continuous
 // keyboard from C3 to A#5: white keys Q W E R T Y U I O P Z X C V B N M , . /
@@ -60,6 +61,8 @@ export class App {
     this.seatsTaken = new Map();  // seatId -> playerId
     this.muted = new Set();
     this.selfId = null;
+    // Two-person actions (handshake, high five, fist bump, hug)
+    this.coopUi = createCoopUi({ onPick: (k) => this.offerCoop(k), onAnswer: (from, ok) => this.net.send({ t: 'coopReply', from, ok }) });
     this.self = null;
     this.input = { keys: new Set(), dragging: false, lastX: 0, lastY: 0 };
     this.camMode = (() => { try { const m = localStorage.getItem('wr.camMode'); return ['free', 'follow', 'first'].includes(m) ? m : 'free'; } catch { return 'free'; } })();
@@ -199,6 +202,7 @@ export class App {
         try { c.requestPointerLock()?.catch?.(() => {}); } catch {}
       }
       if (this.atPiano()) { this.pianoKeyDown(e); return; }
+      if (this.coopUi.open && !e.repeat && this.coopUi.key(k)) { e.preventDefault(); return; }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) {
         this.input.keys.add(k); if (k.startsWith('arrow')) e.preventDefault();
       }
@@ -294,10 +298,12 @@ export class App {
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera); ray.far = 40;
     const roots = [this.lounge.group, this.leanBean.avatar.root, this.leanBean.stool, this.cleaner.avatar.root, this.cleaner.bucket];
+    for (const pl of this.players.values()) roots.push(pl.avatar.root);
     const hit = ray.intersectObjects(roots, true).find((h) => h.object.visible && h.object.material?.blending !== THREE.AdditiveBlending && !h.object.isSprite);
     if (!hit) return null;
     const p = hit.point, s = this.self;
-    let o = hit.object; while (o && !o.userData.interact) o = o.parent;
+    let o = hit.object; while (o && !o.userData.interact && !o.userData.playerId) o = o.parent;
+    if (o?.userData.playerId) { const pl = this.players.get(o.userData.playerId); if (pl) return this.coopTarget(pl, p); }
     if (o?.userData.interact === 'cleaner') return { kind: 'cleaner', label: 'Say hello to Ray (he keeps working)', point: p };
     if (o?.userData.interact === 'talk') return { kind: 'talk', label: 'Talk to LeanBean (coffee, music, lights)', point: p };
     if (o?.userData.interact?.startsWith('game:')) {
@@ -359,6 +365,12 @@ export class App {
         return true;
       case 'tv': this.hud.openTv?.(); return true;
       case 'cleaner': this.cleaner.react('tap', s); return true;
+      case 'coop': {
+        const pl = this.players.get(t.id); if (!pl) return true;
+        if (pl.seat != null) { this.hud.notice(`${pl.name} is sitting down right now.`); return true; }
+        if (s.seat != null) { this.hud.notice('Stand up first (press E).'); return true; }
+        this.coopWith = t.id; this.coopUi.choose(pl.name); return true;
+      }
       case 'remote': this.net.send({ t: 'tv', power: !!this.tvOff }); return true;
       case 'archive': this.hud.openArchive(); return true;
       case 'lists': this.hud.openArchive({ tab: t.tab || 'latest' }); return true;
@@ -555,6 +567,19 @@ export class App {
       p.avatar.tapKey(m.n < 65 ? -1 : 1);
       this.cleaner.react('piano', PIANO);
     });
+    on('coopAsk', (m) => {
+      const pl = this.players.get(m.from);
+      if (!pl || this.muted.has(m.from) || !COOP[m.k]) return;
+      if (this.self?.seat != null || this.coopUi.open) return this.net.send({ t: 'coopReply', from: m.from, ok: false });
+      this.coopUi.ask(pl.name, m.k, { from: m.from });
+      this.audio.sfx('wave');
+    });
+    on('coopNo', (m) => {
+      clearTimeout(this.coopWait);
+      const name = this.players.get(m.id)?.name || 'They';
+      this.hud.notice(m.far ? `You and ${name} are too far apart now.` : `${name} isn't up for a ${COOP[m.k]?.label.toLowerCase() || 'that'} right now.`);
+    });
+    on('coop', (m) => this.startCoop(m));
     on('emote', (m) => {
       if (m.id === this.selfId) return;
       const p = this.players.get(m.id); if (!p) return;
@@ -616,6 +641,7 @@ export class App {
     let r = this.players.get(p.id);
     if (!r) {
       r = { id: p.id, avatar: new Avatar({ name: p.name, look: p.look }), x: p.x, z: p.z, ry: p.ry, tx: p.x, tz: p.z, tr: p.ry, name: p.name, seat: null, anim: p.a, speed: 0 };
+      r.avatar.root.userData.playerId = p.id; // so the crosshair can pick them
       this.scene.add(r.avatar.root);
       this.players.set(p.id, r);
     }
@@ -628,7 +654,7 @@ export class App {
   }
   removePlayer(id) {
     const r = this.players.get(id); if (!r) return;
-    r.avatar.dispose(); this.players.delete(id);
+    r.avatar.dispose(); this.players.delete(id); this.coopUi.dropFrom(id);
     for (const [sid, pid] of this.seatsTaken) if (pid === id) this.seatsTaken.delete(sid);
   }
   musicTrack() { return trackAt(musicPosition(this.music, this.net.now())); }
@@ -639,6 +665,46 @@ export class App {
   peopleList() { return [...this.players.values()].map((p) => ({ id: p.id, name: p.name })); }
 
   // ------------------------------------------------------------ actions
+  // ------------------------------------------------------------ two-person actions
+  coopTarget(pl, point) {
+    return { kind: 'coop', id: pl.id, label: pl.seat != null ? `${pl.name} is sitting down` : `Shake hands, high five... with ${pl.name}`, point };
+  }
+  offerCoop(k) {
+    const s = this.self, pl = this.players.get(this.coopWith);
+    if (!s || !pl) return;
+    if (Math.hypot(pl.x - s.x, pl.z - s.z) > COOP_RANGE) { this.hud.notice(`Get a little closer to ${pl.name} first.`); return; }
+    this.net.send({ t: 'coop', to: pl.id, k });
+    this.hud.notice(`You offered ${pl.name} a ${COOP[k].label.toLowerCase()} - waiting for them to accept.`);
+    clearTimeout(this.coopWait);
+    this.coopWait = setTimeout(() => this.hud.notice(`${pl.name} didn't answer.`), 16_000);
+  }
+  /** Both people step to their places facing each other and play it together. */
+  startCoop(m) {
+    const c = COOP[m.k]; if (!c) return;
+    const ux = Math.sin(m.dir), uz = Math.cos(m.dir), h = c.gap / 2;
+    const spots = { [m.a]: { x: m.x - ux * h, z: m.z - uz * h, ry: m.dir }, [m.b]: { x: m.x + ux * h, z: m.z + uz * h, ry: m.dir + Math.PI } };
+    for (const id of [m.a, m.b]) {
+      const to = spots[id];
+      if (id === this.selfId) {
+        const s = this.self; if (!s || s.seat != null) continue;
+        this.goal = null; this.input.keys.clear();
+        this.coopMove = { from: { x: s.x, z: s.z, ry: s.ry }, to, t: 0, len: c.len };
+        s.avatar.playCoop(m.k, c.len);
+      } else {
+        const pl = this.players.get(id); if (!pl) continue;
+        pl.tx = to.x; pl.tz = to.z; pl.tr = to.ry; pl.coopUntil = performance.now() + c.len * 1000;
+        pl.avatar.playCoop(m.k, c.len);
+      }
+    }
+    const mine = m.a === this.selfId || m.b === this.selfId;
+    this.audio.sfx('co:' + m.k, mine ? {} : this.heard(m.x, m.z));
+    if (mine) {
+      clearTimeout(this.coopWait);
+      const other = this.players.get(m.a === this.selfId ? m.b : m.a);
+      if (other) this.hud.notice(`${COOP[m.k].label} with ${other.name}!`);
+    }
+  }
+
   jump() {
     const s = this.self; if (!s || s.seat != null || s.avatar.body.jumping) return;
     s.avatar.playEmote('jump'); this.net.send({ t: 'emote', e: 'jump' });
@@ -686,6 +752,9 @@ export class App {
       if (dist < bd) { bd = dist; best = seat; }
     }
     if (best) return { kind: 'sit', seat: best, label: seatLabel(best) };
+    let near = null, nd = 1.6;
+    for (const pl of this.players.values()) { const dd = d(pl); if (pl.seat == null && dd < nd) { nd = dd; near = pl; } }
+    if (near) return this.coopTarget(near);
     if (s.z < -6.5 && Math.abs(s.x) < 6) return { kind: 'archive', label: 'Read every message' };
     if (s.z < -6.5 && s.x < -8) return { kind: 'lists', label: 'Read the latest and most upvoted messages' };
     if (s.x > 15.5 && s.z > -7.5 && s.z < 7.5) return { kind: 'boards', label: "See who's here and who has passed through" };
@@ -750,6 +819,18 @@ export class App {
       if (!this.standSent && this.input.keys.size) { this.standSent = true; this.net.send({ t: 'stand' }); setTimeout(() => { this.standSent = false; }, 800); }
       const seat = SEATS[s.seat];
       s.x = seat.x; s.z = seat.z; s.ry = seat.yaw; s.speed = 0; s.y = 0;
+      return;
+    }
+    if (this.coopMove) {
+      // A handshake / high five / hug in progress: step into place, then hold still.
+      const c = this.coopMove; c.t += dt;
+      const u = Math.min(1, c.t / 0.35), e = u * u * (3 - 2 * u);
+      s.x = c.from.x + (c.to.x - c.from.x) * e; s.z = c.from.z + (c.to.z - c.from.z) * e;
+      const dr = ((c.to.ry - c.from.ry + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      s.ry = c.from.ry + dr * e;
+      s.speed = u < 1 ? 1.2 : 0;
+      if (this.camMode !== 'free') this.cam.yaw = s.ry + Math.PI;
+      if (c.t > c.len) this.coopMove = null;
       return;
     }
     const k = this.input.keys;

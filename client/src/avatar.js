@@ -137,6 +137,7 @@ export class Avatar {
 
   setCup(on) { this.cup.visible = !!on; this.body.holdingCup = !!on; }
   playEmote(e) { this.body.playEmote(e); }
+  playCoop(k, len) { this.body.playCoop(k, len); }
   tapKey(side) { this.body.tapKey(side); }
   setAway(away) { this.away = away; }
 

@@ -3,7 +3,7 @@
 // All lounges share the same clock, so the day-night cycle, aircraft and
 // boards are identical everywhere.
 
-import { LIMITS, ROOM, SEATS, POINTS, EMOTES, PIANO, clampWalk } from '../shared/config.js';
+import { LIMITS, ROOM, SEATS, POINTS, EMOTES, PIANO, COOP, COOP_RANGE, clampWalk } from '../shared/config.js';
 import { cleanText, holdReason } from './messages.js';
 import { RateLimiter } from './ratelimit.js';
 import { validateLook } from '../shared/avatar.js';
@@ -212,6 +212,8 @@ export class World {
       case 'sit': return this.onSit(p, msg);
       case 'stand': return this.onStand(p);
       case 'emote': return this.onEmote(p, msg);
+      case 'coop': return this.onCoop(p, msg);
+      case 'coopReply': return this.onCoopReply(p, msg);
       case 'chat': return this.onChat(p, msg);
       case 'typing': return this.onTyping(p, msg);
       case 'note': return this.onNote(p, msg);
@@ -279,6 +281,27 @@ export class World {
     if (!EMOTES.includes(e)) return;
     if (this.emoteLimiter.take(p.visitorHash)) return;
     p.lounge.send({ t: 'emote', id: p.id, e });
+  }
+
+  // Two-person actions (handshake, high five...): an offer, then the other visitor's answer.
+  onCoop(p, { to, k }) {
+    if (!Object.hasOwn(COOP, k) || typeof to !== 'string' || to === p.id) return;
+    if (this.emoteLimiter.take(p.visitorHash)) return;
+    const q = p.lounge.players.get(to);
+    if (!q || p.seat != null || q.seat != null || Math.hypot(q.x - p.x, q.z - p.z) > COOP_RANGE) return;
+    p.coopOffer = { to, k, at: Date.now() };
+    q.ws?.send(JSON.stringify({ t: 'coopAsk', from: p.id, k }));
+  }
+  onCoopReply(p, { from, ok }) {
+    const q = typeof from === 'string' && p.lounge.players.get(from);
+    const offer = q?.coopOffer;
+    if (!offer || offer.to !== p.id || Date.now() - offer.at > 20_000) return;
+    q.coopOffer = null;
+    if (!ok) return q.ws?.send(JSON.stringify({ t: 'coopNo', id: p.id, k: offer.k }));
+    if (p.seat != null || q.seat != null || Math.hypot(q.x - p.x, q.z - p.z) > COOP_RANGE + 1) return q.ws?.send(JSON.stringify({ t: 'coopNo', id: p.id, k: offer.k, far: true }));
+    // Meet halfway, facing each other. Everyone in the lounge sees it.
+    const x = (q.x + p.x) / 2, z = (q.z + p.z) / 2, dir = Math.atan2(p.x - q.x, p.z - q.z);
+    p.lounge.send({ t: 'coop', k: offer.k, a: q.id, b: p.id, x: +x.toFixed(2), z: +z.toFixed(2), dir: +dir.toFixed(3) });
   }
 
   onChat(p, { text }) {

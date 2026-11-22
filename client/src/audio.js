@@ -879,6 +879,20 @@ export class AudioEngine {
         [523, 659, 784, 1047].forEach((f, i) => tone(f, f, i * 0.11, 0.18, { type: 'triangle', vol: 0.17 })); break;
       case 'jump':   // springy "boing"
         tone(240, 560, 0, 0.16, { vol: 0.2 }); noise(0, 0.08, { f0: 900, vol: 0.08 }); break;
+      // two-person actions: the sound lands when the hands meet
+      case 'co:handshake': // a couple of soft palm pats, then a warm little chime
+        for (let k = 0; k < 3; k++) noise(0.6 + k * 0.24, 0.06, { type: 'bandpass', f0: 900, q: 1.2, vol: 0.2, attack: 0.004 });
+        tone(659, 659, 1.4, 0.2, { type: 'triangle', vol: 0.12 }); tone(880, 880, 1.52, 0.28, { type: 'triangle', vol: 0.11 }); break;
+      case 'co:highfive':  // a crisp slap
+        noise(0.55, 0.11, { type: 'highpass', f0: 1400, q: 0.8, vol: 0.55, attack: 0.002 }); noise(0.55, 0.05, { f0: 600, vol: 0.3, attack: 0.002 });
+        tone(988, 1319, 0.62, 0.16, { type: 'triangle', vol: 0.1 }); break;
+      case 'co:fistbump':  // a knuckle knock, then a little "pshh" sparkle as the hands open
+        noise(0.6, 0.06, { f0: 420, f1: 200, vol: 0.4, attack: 0.002 }); tone(160, 110, 0.6, 0.08, { vol: 0.18, attack: 0.002 });
+        noise(0.88, 0.5, { type: 'bandpass', f0: 3200, f1: 1600, q: 0.9, vol: 0.12, attack: 0.02 });
+        [1319, 1568, 2093].forEach((f, i) => tone(f, f, 0.9 + i * 0.07, 0.14, { type: 'triangle', vol: 0.06 })); break;
+      case 'co:hug':       // a soft, warm "aww"
+        tone(392, 523, 0.35, 0.5, { type: 'sine', vol: 0.12, attack: 0.08 }); tone(523, 659, 0.6, 0.6, { type: 'sine', vol: 0.1, attack: 0.1 });
+        noise(0.35, 0.4, { f0: 500, vol: 0.08, attack: 0.1 }); break;
       case 'land':   // soft thump on terrazzo
         noise(0, 0.09, { f0: 380, f1: 160, vol: 0.32, attack: 0.003 }); tone(110, 70, 0, 0.09, { vol: 0.16, attack: 0.003 }); break;
       case 'dice':   // a die rattling and landing on wood
@@ -894,7 +908,7 @@ export class AudioEngine {
         noise(0, 0.14, { f0: 700, f1: 1100, vol: 0.14, attack: 0.02 }); break;
       default: return;
     }
-    setTimeout(() => { try { out.disconnect(); } catch {} }, 1500);
+    setTimeout(() => { try { out.disconnect(); } catch {} }, 2500);
   }
 
   /** The arrivals doors sliding open or shut. gain/pan: how it's heard from here. */
