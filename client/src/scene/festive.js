@@ -112,3 +112,84 @@ export function buildSnow(scene, { count = 4500 } = {}) {
     },
   };
 }
+
+/** Christmas lights wound round the lounge's four pillars. The bulbs glow on their own
+ *  (a soft halo each, plus the night-time bloom) and twinkle gently. They are not part of
+ *  the room lighting, so LeanBean's light switch doesn't turn them off. */
+export function buildPillarLights(group, { pillars = [[-10, 8.4], [10, 8.4], [-10, -6], [10, -6]], radius = 0.35, height = 7 } = {}) {
+  const COLORS = [0xff4d4d, 0xffc24a, 0x4dd17a, 0x4da3ff, 0xff7ad1, 0xfff1c9];
+  const TURNS = 5.5, PER = 64, BOTTOM = 0.5, TOP = height - 0.35;
+  const bulbs = [];
+  for (const [px, pz] of pillars) {
+    for (let i = 0; i < PER; i++) {
+      const f = i / (PER - 1), a = f * TURNS * Math.PI * 2 + px * 0.3;
+      const r = radius + 0.035;
+      bulbs.push({ x: px + Math.cos(a) * r, y: BOTTOM + f * (TOP - BOTTOM), z: pz + Math.sin(a) * r, ci: (i + Math.round(px)) % COLORS.length, c: COLORS[(i + Math.round(px)) % COLORS.length], phase: Math.random() * Math.PI * 2, speed: 0.7 + Math.random() * 1.6 });
+    }
+  }
+  // the wire: a thin dark helix per pillar
+  const wireMat = new THREE.MeshBasicMaterial({ color: 0x1e3a24 });
+  for (const [px, pz] of pillars) {
+    const pts = [];
+    for (let i = 0; i <= 220; i++) { const f = i / 220, a = f * TURNS * Math.PI * 2 + px * 0.3; pts.push(new THREE.Vector3(px + Math.cos(a) * (radius + 0.02), BOTTOM + f * (TOP - BOTTOM), pz + Math.sin(a) * (radius + 0.02))); }
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 400, 0.006, 4), wireMat));
+  }
+  // bulbs: one instanced mesh, unlit (they are the light), coloured per bulb
+  const bulbMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.03, 8, 6), bulbMat, bulbs.length);
+  const m4 = new THREE.Matrix4(), col = new THREE.Color();
+  bulbs.forEach((b, i) => { m4.makeTranslation(b.x, b.y, b.z); mesh.setMatrixAt(i, m4); mesh.setColorAt(i, col.setHex(b.c)); });
+  mesh.raycast = () => {};
+  group.add(mesh);
+  // halos: soft additive glow sprites around every bulb (so they glow by day too)
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(bulbs.flatMap((b) => [b.x, b.y, b.z]), 3));
+  const colors = new Float32Array(bulbs.length * 3);
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const halo = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.55, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, toneMapped: false }));
+  halo.raycast = () => {};
+  group.add(halo);
+
+  // Each pillar also casts a soft, slowly changing coloured glow on the floor and walls
+  // around it (warm ambient light; not part of the room lights, so it stays on).
+  const glows = pillars.map(([px, pz], i) => {
+    // set back from the pillar, towards the middle of the room, so it washes the floor and
+    // nearby walls instead of making a hot spot on the pillar itself
+    const n = Math.hypot(px, pz) || 1;
+    const l = new THREE.PointLight(0xffb070, 1, 10, 1.1); l.position.set(px - (px / n) * 1.6, 3.2, pz - (pz / n) * 1.6);
+    l.userData.hue = i * 0.17; group.add(l); return l;
+  });
+
+  let t = 0;
+  return {
+    /** low graphics: no extra lights (the bulbs still glow and twinkle) */
+    setQuality(high) { for (const l of glows) l.visible = high; },
+    update(dt, env) {
+      t += dt;
+      const nightGlow = env?.lightsOn ?? 1;
+      for (const l of glows) {
+        const h = (l.userData.hue + t * 0.025) % 1;
+        l.color.setHSL(h, 0.75, 0.6);
+        l.intensity = 1.1 + nightGlow * 1.8 + Math.sin(t * 1.3 + l.userData.hue * 9) * 0.2;
+      }
+      const night = env?.lightsOn ?? 1;
+      const haloStrength = 0.45 + night * 0.45;
+      // every half second each bulb moves on to the next colour, so the colours chase up the string
+      const step = Math.floor(t / 0.5);
+      for (let i = 0; i < bulbs.length; i++) {
+        const b = bulbs[i];
+        b.c = COLORS[(b.ci + step) % COLORS.length];
+        const k = 0.55 + 0.45 * Math.max(0, Math.sin(t * b.speed + b.phase)); // gentle twinkle
+        col.setHex(b.c).multiplyScalar(0.6 + k * 0.9);
+        mesh.setColorAt(i, col);
+        colors[i * 3] = col.r * k * haloStrength; colors[i * 3 + 1] = col.g * k * haloStrength; colors[i * 3 + 2] = col.b * k * haloStrength;
+      }
+      mesh.instanceColor.needsUpdate = true;
+      geo.attributes.color.needsUpdate = true;
+    },
+  };
+}
