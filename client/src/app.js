@@ -32,6 +32,7 @@ const PIANO_SEAT = SEATS.find((s) => s.piano);
 import { dayPhase, formatWorldTime, announcementForSlot, currentAnnouncementSlot } from '../../shared/timeline.js';
 
 const WALK_SPEED = 2.4;
+const TURN_SPEED = 2.6; // radians per second, A/D in the behind-the-character camera
 // Camera tilt: down to almost straight overhead, up to looking well above you.
 const PITCH_MIN = -1.15, PITCH_MAX = 1.45;
 const SPRINT_SPEED = 4.4;  // hold Shift
@@ -753,7 +754,9 @@ export class App {
     }
     const k = this.input.keys;
     const fz = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
-    const fx = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
+    let fx = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
+    // Behind-the-character camera: A/D turn you (and the camera with you) instead of stepping sideways.
+    if (this.camMode === 'follow' && fx) { this.goal = null; this.cam.yaw += fx * TURN_SPEED * dt; s.ry += fx * TURN_SPEED * dt; fx = 0; }
     s.speed = 0;
     if (fx || fz) {
       this.goal = null; // keys take over from tap-to-walk
@@ -783,7 +786,7 @@ export class App {
       }
     }
     // Behind-the-character and first-person cameras: you face where the camera looks
-    // (the mouse turns you), and keys move you relative to that, strafing sideways.
+    // (the mouse turns you; in first person A/D strafe, behind the character they turn you).
     if (this.camMode !== 'free' && !this.goal) {
       const diff = ((this.cam.yaw + Math.PI - s.ry + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
       s.ry += diff * Math.min(1, dt * 14);
@@ -905,7 +908,7 @@ export class App {
 
   /** V: free look -> behind the character -> first person. */
   cycleCamera() {
-    const modes = ['free', 'follow', 'first'], names = { free: 'Camera: free look', follow: 'Camera: behind your character', first: 'Camera: first person' };
+    const modes = ['free', 'follow', 'first'], names = { free: 'Camera: free look', follow: 'Camera: behind your character - A/D turn', first: 'Camera: first person' };
     this.camMode = modes[(modes.indexOf(this.camMode) + 1) % modes.length];
     try { localStorage.setItem('wr.camMode', this.camMode); } catch {}
     if (this.camMode !== 'free' && this.self) this.cam.yaw = this.self.ry + Math.PI; // start looking where you face
