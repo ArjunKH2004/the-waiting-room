@@ -387,14 +387,15 @@ export class BlockyBody {
           this.head.rotation.x -= 0.15 * boom * env; break;
         }
         case 'co:hug': {
-          // arms round each other, a slow side-to-side sway, heads tipped
-          const sway = Math.sin(Math.max(0, t - 0.4) * 2.6) * 0.07;
-          for (const A of [R, Lf]) {
-            A.sh.rotation.x = THREE.MathUtils.lerp(A.sh.rotation.x, -1.38 + (A.side > 0 ? 0.12 : -0.08), env);
-            A.sh.rotation.z = THREE.MathUtils.lerp(A.sh.rotation.z, -A.side * 0.78, env);
-          }
-          this.chest.rotation.z = sway * env; this.chest.rotation.x += 0.2 * env;
-          this.head.rotation.z = 0.3 * env; this.head.rotation.y = 0.35 * env; this.head.rotation.x = 0.1 * env; break;
+          // Heads go past each other: each rests their cheek on the other's shoulder (looking
+          // away, to their own left), arms round the back - right arm low, left arm over the shoulder.
+          const sway = Math.sin(Math.max(0, t - 0.4) * 2.6) * 0.06;
+          R.sh.rotation.x = THREE.MathUtils.lerp(R.sh.rotation.x, -1.25, env);
+          R.sh.rotation.z = THREE.MathUtils.lerp(R.sh.rotation.z, -R.side * 1.0, env);
+          Lf.sh.rotation.x = THREE.MathUtils.lerp(Lf.sh.rotation.x, -1.6, env);
+          Lf.sh.rotation.z = THREE.MathUtils.lerp(Lf.sh.rotation.z, -Lf.side * 0.55, env);
+          this.chest.rotation.z = sway * env; this.chest.rotation.x += 0.12 * env;
+          this.head.rotation.y = 0.85 * env; this.head.rotation.z = 0.18 * env; this.head.rotation.x = 0.1 * env; break;
         }
         case 'sigh': {
           const k = Math.sin(Math.min(1, t / 2.4) * Math.PI);

@@ -126,6 +126,7 @@ export const COOP = {
   handshake: { label: 'Handshake', ask: 'wants to shake hands', gap: 0.95, len: 2.6 },
   highfive: { label: 'High five', ask: 'wants a high five', gap: 0.8, len: 1.9 },
   fistbump: { label: 'Fist bump', ask: 'wants a fist bump', gap: 1.0, len: 2.0 },
-  hug: { label: 'Hug', ask: 'wants a hug', gap: 0.76, len: 3.0 },
+  // side: each steps this far to their own left, so heads go past each other (over the shoulder)
+  hug: { label: 'Hug', ask: 'wants a hug', gap: 0.66, side: 0.26, len: 3.0 },
 };
 export const COOP_RANGE = 3.2; // how close you need to be to offer one

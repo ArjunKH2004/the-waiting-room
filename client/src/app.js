@@ -682,7 +682,9 @@ export class App {
   startCoop(m) {
     const c = COOP[m.k]; if (!c) return;
     const ux = Math.sin(m.dir), uz = Math.cos(m.dir), h = c.gap / 2;
-    const spots = { [m.a]: { x: m.x - ux * h, z: m.z - uz * h, ry: m.dir }, [m.b]: { x: m.x + ux * h, z: m.z + uz * h, ry: m.dir + Math.PI } };
+    // a faces along dir, b faces back; 'side' moves each one to their own left (a's left is (uz, -ux)).
+    const sd = c.side || 0, lx = uz * sd, lz = -ux * sd;
+    const spots = { [m.a]: { x: m.x - ux * h + lx, z: m.z - uz * h + lz, ry: m.dir }, [m.b]: { x: m.x + ux * h - lx, z: m.z + uz * h - lz, ry: m.dir + Math.PI } };
     for (const id of [m.a, m.b]) {
       const to = spots[id];
       if (id === this.selfId) {
