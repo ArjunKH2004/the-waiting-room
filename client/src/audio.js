@@ -186,8 +186,16 @@ export class AudioEngine {
     this.musicGain = ctx.createGain();
     this.musicGain.gain.value = 0;
 
+    // Behind the glass doors (the arrivals corridor) the lounge music is muffled: quieter,
+    // with the highs cut, until the doors slide open. See musicThroughGlass().
+    this.musicMuffle = ctx.createBiquadFilter();
+    this.musicMuffle.type = 'lowpass'; this.musicMuffle.frequency.value = 20000; this.musicMuffle.Q.value = 0.5;
+    this.musicWall = ctx.createGain();
+
     ctx.createMediaElementSource(el)
       .connect(this.musicGain)
+      .connect(this.musicMuffle)
+      .connect(this.musicWall)
       .connect(this.master);
 
     this.apply();
@@ -196,6 +204,19 @@ export class AudioEngine {
     if (ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
+  }
+
+  /** How much the music is muffled by the glass doors: 0 = in the lounge (clear),
+   *  1 = behind closed doors (faint and dull). */
+  musicThroughGlass(m) {
+    if (!this.musicMuffle) return;
+    m = Math.max(0, Math.min(1, m));
+    if (Math.abs(m - (this.glassM ?? 0)) < 0.01) return;
+    this.glassM = m;
+    const t = this.ctx.currentTime;
+    // 20 kHz (open) down to ~380 Hz (shut), on a log scale so it sounds even.
+    this.musicMuffle.frequency.setTargetAtTime(20000 * Math.pow(380 / 20000, m), t, 0.08);
+    this.musicWall.gain.setTargetAtTime(1 - 0.78 * m, t, 0.08);
   }
 
   /** Fade music down during announcements. */

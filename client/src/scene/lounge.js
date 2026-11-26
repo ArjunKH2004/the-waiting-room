@@ -403,6 +403,8 @@ export function buildLounge() {
       for (const l of doorLeaves) l.position.z = l.userData.closedZ + (l.userData.openZ - l.userData.closedZ) * e;
       return changed ? (near ? 'open' : 'close') : null; // the doors just started opening / closing
     },
+    /** How far open the doors are, 0 (shut) to 1 (wide open). */
+    get doorOpen() { return doorOpen * doorOpen * (3 - 2 * doorOpen); },
   };
 }
 

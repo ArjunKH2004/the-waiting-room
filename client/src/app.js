@@ -1035,6 +1035,13 @@ export class App {
     this.cleaner.update(dt, phase * 1440, crowd);
     const doorMove = this.lounge.updateDoors(dt, this.cleaner.pos ? [...crowd, this.cleaner.pos] : crowd);
     if (doorMove && this.mode === 'lounge') this.audio.door(doorMove === 'open', this.heard(this.lounge.door.x, this.lounge.door.z));
+    // In the arrivals corridor the lounge music comes through the glass doors: muffled while
+    // they are shut, opening up as they slide apart.
+    {
+      const me = this.mode === 'lounge' && this.self;
+      const behind = me ? THREE.MathUtils.clamp((this.lounge.door.x - this.self.x) / 0.6, 0, 1) : 0;
+      this.audio.musicThroughGlass(behind * (1 - 0.9 * this.lounge.doorOpen));
+    }
     this.aircraft.update(now, this.clock, env, time);
     this.groundCrew.update(dt, now, this.clock, this.mode !== 'lounge' || !inCorridor(this.self?.x ?? 0));
 
