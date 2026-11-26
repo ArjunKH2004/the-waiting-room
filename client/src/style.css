@@ -193,7 +193,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 .lb-tracks button { width: 100%; display: flex; justify-content: space-between; gap: 1em; border-radius: 10px; text-align: left; }
 .lb-tracks .stamp { font-family: var(--mono); color: var(--ink-dim); }
 .lb-tracks button[aria-current="true"] { border-color: var(--accent); background: rgba(244,196,48,0.12); }
-.lb-tracks button[aria-current="true"] .stamp::before { content: '♪ now  '; color: var(--accent); }
+.lb-tracks button[aria-current="true"] .stamp::before { content: '♪ now'; color: var(--accent); }
 
 .creator { text-align: center; padding: 0.6em 0 1em; border-bottom: 1px solid var(--line); margin-bottom: 0.4em; }
 .creator-label { margin: 0; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-dim); }
