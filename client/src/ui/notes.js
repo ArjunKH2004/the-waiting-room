@@ -54,7 +54,7 @@ export function createNotesUi({ onSend, onReport, onTakeBack }) {
       paper.append(ta, count);
       const sign = mk('label', 'note-signas');
       const cb = mk('input'); cb.type = 'checkbox'; cb.checked = true;
-      sign.append(cb, document.createTextNode(` Sign it "${name || 'Visitor'}"`));
+      sign.append(cb, mk('span', '', `Sign it with my name (${name || 'Visitor'})`));
       const err = mk('p', 'note-error'); err.setAttribute('role', 'alert');
       const row = mk('div', 'coop-row');
       const send = () => {
