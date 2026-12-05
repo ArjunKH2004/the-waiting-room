@@ -258,7 +258,7 @@
   <div id="hud" hidden>
     <div class="hud-top-left">
       <div class="place">The Waiting Room</div>
-      <div><span id="hud-time">--:--</span> · <span id="hud-people" aria-live="polite"></span></div>
+      <div><span id="hud-time">--:--</span><span id="hud-weather"></span> · <span id="hud-people" aria-live="polite"></span></div>
       <div id="hud-conn" class="conn" aria-live="polite"></div>
     </div>
     <div id="crosshair" class="crosshair" hidden aria-hidden="true"></div>
@@ -362,6 +362,19 @@
       <label class="check"><input type="checkbox" id="s-voice" /> Spoken announcements</label>
       <h3>Display</h3>
       <label class="check"><input type="checkbox" id="s-quality" /> High quality lighting (shadows, glow)</label>
+      <label class="field">Weather outside the window
+        <select id="s-weather">
+          <option value="local">The weather where you are</option>
+          <option value="clear">Clear</option>
+          <option value="cloudy">Cloudy</option>
+          <option value="fog">Fog</option>
+          <option value="drizzle">Drizzle</option>
+          <option value="rain">Rain</option>
+          <option value="storm">Thunderstorm</option>
+          <option value="snow">Snow</option>
+        </select>
+      </label>
+      <p class="muted">"Where you are" uses the rough area your connection comes from (about 25 km); it isn't stored.</p>
         </section>
 
         <section class="o-pane o-people" data-pane="people" role="tabpanel" hidden>
@@ -406,6 +419,9 @@
         <dt>E at the piano</dt><dd>Sit and play - everyone nearby hears it. White keys Q–P and Z–/, black keys 2 3 5 6 7 9 0 and S D F H J L ; ' (I is middle C). Space is the sustain pedal, Esc gets up</dd>
         <dt>E at a game table</dt><dd>Sit down to play. Chess: click a piece, then where it goes. Ludo: 2-4 players, press Start, roll the die, click a highlighted token. Leave table (or E) to get up</dd>
         <dt>E at the TV</dt><dd>Put a YouTube video on the lounge TV for everyone. The remote on the teapoy switches the TV on and off. Sit on the sofa to watch</dd>
+        <dt>N in a seat</dt><dd>Leave a note tucked into your seat for whoever sits there next (140 characters, one per seat). If someone left one there, it's yours to read when you sit down - N reads it again</dd>
+        <dt>Sitting next to someone</dt><dd>Sit beside someone and you share a pot of tea</dd>
+        <dt>Sitting still</dt><dd>Stay seated without touching anything for a while and you doze off; any key or mouse move wakes you</dd>
         <dt>P</dt><dd>Options: People</dd>
         <dt>L</dt><dd>Options: Identity &amp; Appearance</dd>
         <dt>M</dt><dd>Mute / unmute (volumes in Options: Experience &amp; Settings)</dd>

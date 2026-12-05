@@ -79,5 +79,5 @@ export function buildDayCycle(scene, renderer) {
     u.exposure.value = renderer.toneMappingExposure;
     return state;
   }
-  return { update, state, sun };
+  return { update, state, sun, hemi, sky: u };
 }

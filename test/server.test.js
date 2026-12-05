@@ -9,6 +9,8 @@ import crypto from 'node:crypto';
 import WebSocket from 'ws';
 import pg from 'pg';
 import { createServer } from '../server/index.js';
+import http from 'node:http';
+import { SEATS } from '../shared/config.js';
 
 const quiet = { info() {}, warn() {}, error() {} };
 const token = () => crypto.randomBytes(24).toString('hex');
@@ -301,5 +303,125 @@ describe('multiplayer', () => {
     assert.equal(off.tvOff, true);
     A.ws.send(JSON.stringify({ t: 'tv', url: 'https://evil.example/watch?v=dQw4w9WgXcQ' }));
     await until(() => A.inbox.find((m) => m.t === 'notice' && /YouTube/.test(m.text)));
+  });
+  // Walk a test visitor to (x, z) in small steps (the server refuses big jumps).
+  const walkTo = async (c, x, z) => {
+    const w = c.inbox.find((m) => m.t === 'welcome').self;
+    let px = w.x, pz = w.z;
+    const legs = [[-20, -5.75], [x, -5.75], [x, z]];
+    for (const [tx, tz] of legs) {
+      while (Math.hypot(tx - px, tz - pz) > 0.01) {
+        const d = Math.hypot(tx - px, tz - pz), k = Math.min(1, 1.2 / d);
+        px += (tx - px) * k; pz += (tz - pz) * k;
+        c.ws.send(JSON.stringify({ t: 'state', x: px, z: pz, ry: 0, a: 'walk' }));
+        await new Promise((r) => setTimeout(r, 15));
+      }
+    }
+  };
+  const sofa = SEATS.find((x) => x.sofa);
+  const sitAt = async (c, seat, id) => {
+    await walkTo(c, seat.x + 0.8, seat.z);
+    c.ws.send(JSON.stringify({ t: 'sit', seat: seat.id }));
+    await until(() => c.inbox.find((m) => m.t === 'seat' && m.id === id && m.seat === seat.id));
+  };
+
+  test('notes left in seats: tucked in, seen by everyone, one per seat, reported away, kept across restarts', async (t) => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite');
+    let s = await start({ SQLITE_PATH: file });
+    t.after(() => s.app.close());
+    const A = await connect(s, token(), 'Ann'); const wa = await until(() => A.inbox.find((m) => m.t === 'welcome'));
+    const B = await connect(s, token(), 'Ben'); await until(() => B.inbox.find((m) => m.t === 'welcome'));
+    assert.deepEqual(wa.notes, []);
+    // standing up: no note
+    A.ws.send(JSON.stringify({ t: 'leaveNote', text: 'hello' }));
+    await until(() => A.inbox.find((m) => m.t === 'noteResult' && !m.ok && /Sit down/.test(m.text)));
+    await sitAt(A, sofa, wa.id);
+    A.ws.send(JSON.stringify({ t: 'leaveNote', text: 'see www.spam.com' }));
+    await until(() => A.inbox.find((m) => m.t === 'noteResult' && !m.ok && /links/.test(m.text)));
+    A.ws.send(JSON.stringify({ t: 'leaveNote', text: '  Safe travels,\n whoever you are  ' }));
+    const ok = await until(() => A.inbox.find((m) => m.t === 'noteResult' && m.ok));
+    const seen = await until(() => B.inbox.find((m) => m.t === 'seatNote' && m.note));
+    assert.equal(seen.seat, sofa.id); assert.equal(seen.note.body, 'Safe travels, whoever you are'); assert.equal(seen.note.name, 'Ann');
+    assert.equal(seen.note.mine, undefined); assert.equal(seen.note.id, ok.id);
+    assert.ok(!('visitorHash' in seen.note));
+    assert.equal((await until(() => A.inbox.find((m) => m.t === 'seatNote' && m.note))).note.mine, true);
+    // one note per seat
+    A.ws.send(JSON.stringify({ t: 'leaveNote', text: 'another' }));
+    await until(() => A.inbox.find((m) => m.t === 'noteResult' && !m.ok && /already/.test(m.text)));
+    // a newcomer sees it; it is still there after a restart
+    await s.app.close();
+    s = await start({ SQLITE_PATH: file });
+    const C = await connect(s, token(), 'Cat'); const wc = await until(() => C.inbox.find((m) => m.t === 'welcome'));
+    assert.equal(wc.notes.length, 1); assert.equal(wc.notes[0].seat, sofa.id); assert.equal(wc.notes[0].name, 'Ann');
+    // two reports take it out of the seat (the author can't report their own)
+    const D = await connect(s, token(), 'Dan'); await until(() => D.inbox.find((m) => m.t === 'welcome'));
+    C.ws.send(JSON.stringify({ t: 'reportNote', id: ok.id }));
+    await until(() => C.inbox.find((m) => m.t === 'notice' && /reported/.test(m.text)));
+    C.ws.send(JSON.stringify({ t: 'reportNote', id: ok.id })); // twice from one visitor counts once
+    await new Promise((r) => setTimeout(r, 150));
+    assert.ok(!D.inbox.some((m) => m.t === 'seatNote'));
+    D.ws.send(JSON.stringify({ t: 'reportNote', id: ok.id }));
+    const gone = await until(() => C.inbox.find((m) => m.t === 'seatNote' && m.note === null));
+    assert.equal(gone.seat, sofa.id);
+    const E = await connect(s, token(), 'Eve'); const we = await until(() => E.inbox.find((m) => m.t === 'welcome'));
+    assert.deepEqual(we.notes, []);
+  });
+
+  test('notes: the author can take theirs back; one a minute', async (t) => {
+    const s = await start({ SQLITE_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite') });
+    t.after(() => s.app.close());
+    const A = await connect(s, token(), 'Ann'); const wa = await until(() => A.inbox.find((m) => m.t === 'welcome'));
+    const B = await connect(s, token(), 'Ben'); await until(() => B.inbox.find((m) => m.t === 'welcome'));
+    await sitAt(A, sofa, wa.id);
+    A.ws.send(JSON.stringify({ t: 'leaveNote', text: 'first', anon: true }));
+    const ok = await until(() => A.inbox.find((m) => m.t === 'noteResult' && m.ok));
+    assert.equal((await until(() => B.inbox.find((m) => m.t === 'seatNote' && m.note))).note.name, 'ANONYMOUS');
+    B.ws.send(JSON.stringify({ t: 'takeNote', id: ok.id })); // not theirs
+    await new Promise((r) => setTimeout(r, 150));
+    assert.ok(!B.inbox.some((m) => m.t === 'seatNote' && m.note === null));
+    A.ws.send(JSON.stringify({ t: 'takeNote', id: ok.id }));
+    await until(() => B.inbox.find((m) => m.t === 'seatNote' && m.note === null));
+    A.ws.send(JSON.stringify({ t: 'leaveNote', text: 'second' }));
+    await until(() => A.inbox.find((m) => m.t === 'noteResult' && !m.ok && /minute/.test(m.text)));
+  });
+
+  test('dozing off: only in a seat; everyone sees it; standing up wakes you', async (t) => {
+    const s = await start({ SQLITE_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite') });
+    t.after(() => s.app.close());
+    const A = await connect(s, token(), 'Ann'); const wa = await until(() => A.inbox.find((m) => m.t === 'welcome'));
+    const B = await connect(s, token(), 'Ben'); await until(() => B.inbox.find((m) => m.t === 'welcome'));
+    A.ws.send(JSON.stringify({ t: 'doze', on: true })); // standing: ignored
+    await new Promise((r) => setTimeout(r, 150));
+    assert.ok(!B.inbox.some((m) => m.t === 'doze'));
+    await sitAt(A, sofa, wa.id);
+    A.ws.send(JSON.stringify({ t: 'doze', on: true }));
+    const z = await until(() => B.inbox.find((m) => m.t === 'doze'));
+    assert.equal(z.id, wa.id); assert.equal(z.on, true);
+    const C = await connect(s, token(), 'Cat'); const wc = await until(() => C.inbox.find((m) => m.t === 'welcome'));
+    assert.equal(wc.players.find((p) => p.id === wa.id).doze, true);
+    A.ws.send(JSON.stringify({ t: 'stand' }));
+    await until(() => B.inbox.find((m) => m.t === 'seat' && m.id === wa.id && m.seat === null));
+    const D = await connect(s, token(), 'Dan'); const wd = await until(() => D.inbox.find((m) => m.t === 'welcome'));
+    assert.equal(wd.players.find((p) => p.id === wa.id).doze, false);
+  });
+
+  test('weather: from a forecast near the configured place; nothing when there is no place', async (t) => {
+    const seen = [];
+    const fake = http.createServer((req, res) => { seen.push(req.url); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ current: { weather_code: 63, temperature_2m: 24.6, wind_speed_10m: 11 } })); });
+    await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+    t.after(() => fake.close());
+    const api = `http://127.0.0.1:${fake.address().port}/v1/forecast`;
+    const none = await start({ SQLITE_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite'), WEATHER_API: api });
+    t.after(() => none.app.close());
+    assert.deepEqual((await none.req('GET', '/api/weather')).body, { kind: null });
+    const s = await start({ SQLITE_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite'), WEATHER_API: api, WEATHER_LAT: '9.9312', WEATHER_LON: '76.2673' });
+    t.after(() => s.app.close());
+    const r = await s.req('GET', '/api/weather');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.kind, 'rain'); assert.equal(r.body.intensity, 0.75); assert.equal(r.body.temp, 25);
+    assert.equal(seen.length, 1);
+    assert.match(seen[0], /latitude=10&longitude=76.25/); // rounded to about 25 km
+    await s.req('GET', '/api/weather');
+    assert.equal(seen.length, 1); // cached
   });
 });

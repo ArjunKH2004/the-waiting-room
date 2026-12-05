@@ -3,7 +3,7 @@
 // All lounges share the same clock, so the day-night cycle, aircraft and
 // boards are identical everywhere.
 
-import { LIMITS, ROOM, SEATS, POINTS, EMOTES, PIANO, COOP, COOP_RANGE, clampWalk } from '../shared/config.js';
+import { LIMITS, ROOM, SEATS, POINTS, EMOTES, PIANO, COOP, COOP_RANGE, NOTE, noteSeat, dozeSeat, clampWalk } from '../shared/config.js';
 import { cleanText, holdReason } from './messages.js';
 import { RateLimiter } from './ratelimit.js';
 import { validateLook } from '../shared/avatar.js';
@@ -49,6 +49,12 @@ export class World {
     this.lightsLimiter = new RateLimiter({ windowMs: 5_000, max: 1 });
     this.tvLimiter = new RateLimiter({ windowMs: 10_000, max: 1 });
     this.noteLimiter = new RateLimiter({ windowMs: 2_000, max: 90 }); // key down + key up, fast playing
+    // Notes left in seats (shared by every lounge): seat id -> note
+    this.seatNotes = new Map();
+    this.leaveNoteLimiter = new RateLimiter({ windowMs: 60_000, max: 1 });
+    this.noteDayLimiter = new RateLimiter({ windowMs: 24 * 3600_000, max: 6 });
+    this.noteReportLimiter = new RateLimiter({ windowMs: 3600_000, max: 10 });
+    this.notesReady = this.loadNotes();
     this.timer = null; this.sweeper = null;
   }
 
@@ -58,6 +64,8 @@ export class World {
     if (this.timer) return;
     this.timer = setInterval(() => this.tick(), TICK_MS);
     this.sweeper = setInterval(() => {
+      this.expireNotes();
+      this.leaveNoteLimiter.sweep(); this.noteDayLimiter.sweep(); this.noteReportLimiter.sweep();
       this.chatLimiter.sweep(); this.emoteLimiter.sweep(); this.musicLimiter.sweep(); this.typingLimiter.sweep(); this.gameLimiter.sweep(); this.lightsLimiter.sweep(); this.tvLimiter.sweep(); this.noteLimiter.sweep();
       // Drop connections that have gone silent (clients ping every 15 s), and clear out
       // anyone whose grace period somehow never ended (a backstop for lost timers).
@@ -92,7 +100,7 @@ export class World {
   broadcastAll(msg) { for (const l of this.lounges) l.send(msg); }
 
   publicPlayer(p) {
-    return { id: p.id, name: p.name, since: p.since, look: p.look, x: p.x, z: p.z, ry: p.ry, a: p.anim, seat: p.seat, cup: p.cup, away: !p.connected };
+    return { id: p.id, name: p.name, since: p.since, look: p.look, x: p.x, z: p.z, ry: p.ry, a: p.anim, seat: p.seat, cup: p.cup, away: !p.connected, doze: !!p.doze };
   }
 
   // -------------------------------------------------- connection lifecycle
@@ -151,6 +159,7 @@ export class World {
       lightsOff: lounge.lightsOff,
       tv: lounge.tv,
       tvOff: lounge.tvOff,
+      notes: this.publicNotes(p),
     }));
     this.broadcastCounts();
     return p;
@@ -214,6 +223,10 @@ export class World {
       case 'emote': return this.onEmote(p, msg);
       case 'coop': return this.onCoop(p, msg);
       case 'coopReply': return this.onCoopReply(p, msg);
+      case 'doze': return this.onDoze(p, msg);
+      case 'leaveNote': return this.onLeaveNote(p, msg);
+      case 'takeNote': return this.onTakeNote(p, msg);
+      case 'reportNote': return this.onReportNote(p, msg);
       case 'chat': return this.onChat(p, msg);
       case 'typing': return this.onTyping(p, msg);
       case 'note': return this.onNote(p, msg);
@@ -258,7 +271,7 @@ export class World {
     const was = p.seat;
     if (was != null) p.lounge.seats.delete(was);
     p.lounge.seats.set(s.id, p.id);
-    p.seat = s.id; p.x = s.x; p.z = s.z; p.ry = s.yaw; p.anim = 'sit'; p.y = 0;
+    p.seat = s.id; p.x = s.x; p.z = s.z; p.ry = s.yaw; p.anim = 'sit'; p.y = 0; p.doze = false;
     p.lounge.send({ t: 'seat', id: p.id, seat: s.id });
     if (was != null && was !== s.id) this.leftGameSeat(p.lounge, was); // moved straight from a game chair
     if (s.game === 'ludo') this.setLudoHost(p.lounge, s.side);
@@ -268,7 +281,7 @@ export class World {
     if (p.seat == null) return;
     const s = SEATS[p.seat];
     p.lounge.seats.delete(p.seat);
-    p.seat = null; p.anim = 'idle';
+    p.seat = null; p.anim = 'idle'; p.doze = false;
     this.leftGameSeat(p.lounge, s.id);
     // Step out in front of the seat (or to its own way out, like the piano bench).
     const out = s.out || { x: s.x + Math.sin(s.yaw) * 0.8, z: s.z + Math.cos(s.yaw) * 0.8 };
@@ -302,6 +315,87 @@ export class World {
     // Meet halfway, facing each other. Everyone in the lounge sees it.
     const x = (q.x + p.x) / 2, z = (q.z + p.z) / 2, dir = Math.atan2(p.x - q.x, p.z - q.z);
     p.lounge.send({ t: 'coop', k: offer.k, a: q.id, b: p.id, x: +x.toFixed(2), z: +z.toFixed(2), dir: +dir.toFixed(3) });
+  }
+
+  // ---------------------------------------------- dozing off
+  /** Sitting still for a while (or the tab in the background), a seated visitor dozes off. */
+  onDoze(p, { on }) {
+    const doze = !!on;
+    if (doze && !dozeSeat(SEATS[p.seat])) return;
+    if (doze === !!p.doze) return;
+    if (this.emoteLimiter.take(p.visitorHash)) return;
+    p.doze = doze;
+    p.lounge.send({ t: 'doze', id: p.id, on: doze });
+  }
+
+  // ---------------------------------------------- notes left behind
+  async loadNotes() {
+    try {
+      const since = new Date(Date.now() - NOTE.days * 24 * 3600_000).toISOString();
+      const rows = (await this.db.activeNotes?.(since)) || [];
+      for (const r of rows) if (noteSeat(SEATS[r.seat])) this.seatNotes.set(r.seat, r); // later notes win
+    } catch (e) { this.log.error?.(e); }
+  }
+  publicNote(n, p) {
+    const f = this.fmt ? this.fmt(n.createdAt) : { date: n.createdAt.slice(0, 10) };
+    const out = { id: n.id, seat: n.seat, name: n.name, body: n.body, date: f.date };
+    if (p && n.visitorHash === p.visitorHash) out.mine = true;
+    return out;
+  }
+  publicNotes(p) { return [...this.seatNotes.values()].map((n) => this.publicNote(n, p)); }
+  /** Tell every lounge what is in a seat now (null: nothing). The author is told it's theirs. */
+  broadcastNote(seat, n) {
+    for (const l of this.lounges) for (const q of l.players.values()) {
+      if (q.ws?.readyState === 1) q.ws.send(JSON.stringify({ t: 'seatNote', seat, note: n ? this.publicNote(n, q) : null }));
+    }
+  }
+  expireNotes(now = Date.now()) {
+    for (const [seat, n] of [...this.seatNotes]) {
+      if (now - Date.parse(n.createdAt) > NOTE.days * 24 * 3600_000) { this.seatNotes.delete(seat); this.broadcastNote(seat, null); }
+    }
+  }
+  async onLeaveNote(p, { text, anon }) {
+    await this.notesReady;
+    const reply = (m) => p.ws?.send(JSON.stringify({ t: 'noteResult', ...m }));
+    const seat = p.seat != null ? SEATS[p.seat] : null;
+    if (!noteSeat(seat)) return reply({ ok: false, text: 'Sit down somewhere first - the note is tucked into your seat.' });
+    if (this.seatNotes.has(seat.id)) return reply({ ok: false, text: 'There is already a note in this seat. Try another one.' });
+    const body = cleanText(text, NOTE.max);
+    if (!body || !/[\p{L}\p{N}]/u.test(body)) return reply({ ok: false, text: 'Write something first.' });
+    const name = anon ? 'ANONYMOUS' : (p.name || 'Visitor');
+    if (holdReason(body, anon ? '' : name)) return reply({ ok: false, text: "Notes can't have links, email addresses, handles, phone numbers or rude words." });
+    const wait = this.leaveNoteLimiter.take(p.visitorHash) || this.noteDayLimiter.take(p.visitorHash);
+    if (wait) return reply({ ok: false, text: wait > 120_000 ? "You've left plenty of notes today - come back tomorrow." : 'One note a minute - try again in a moment.' });
+    let row;
+    try { row = await this.db.insertNote({ seat: seat.id, name, body, visitorHash: p.visitorHash }); }
+    catch (e) { this.log.error?.(e); return reply({ ok: false, text: "The note couldn't be saved - try again later." }); }
+    if (this.seatNotes.has(seat.id)) { this.db.setNoteStatus(row.id, 'hidden', 'seat already had a note').catch(() => {}); return reply({ ok: false, text: 'Someone just left a note in this seat.' }); }
+    this.seatNotes.set(seat.id, row);
+    this.log.info?.(`note ${row.id} left in seat ${seat.id}`);
+    reply({ ok: true, id: row.id, seat: seat.id });
+    this.broadcastNote(seat.id, row);
+  }
+  /** The author takes their own note back out of the seat. */
+  async onTakeNote(p, { id }) {
+    const n = [...this.seatNotes.values()].find((x) => x.id === id);
+    if (!n || n.visitorHash !== p.visitorHash) return;
+    this.seatNotes.delete(n.seat);
+    this.broadcastNote(n.seat, null);
+    try { await this.db.setNoteStatus(n.id, 'hidden', 'taken back by its author'); } catch (e) { this.log.error?.(e); }
+  }
+  /** Someone reports a note: after a couple of reports it is taken out of its seat. */
+  async onReportNote(p, { id }) {
+    const n = [...this.seatNotes.values()].find((x) => x.id === id);
+    if (!n || n.visitorHash === p.visitorHash) return;
+    if (this.noteReportLimiter.take(p.visitorHash)) return;
+    let count = null;
+    try { count = await this.db.reportNote(n.id, p.visitorHash); } catch (e) { this.log.error?.(e); }
+    p.ws?.send(JSON.stringify({ t: 'notice', text: 'Thanks - the note has been reported.' }));
+    if (count != null && count >= NOTE.reportsToHide && this.seatNotes.get(n.seat) === n) {
+      this.seatNotes.delete(n.seat);
+      this.broadcastNote(n.seat, null);
+      try { await this.db.setNoteStatus(n.id, 'hidden', `auto: ${count} reports`); } catch (e) { this.log.error?.(e); }
+    }
   }
 
   onChat(p, { text }) {

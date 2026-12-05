@@ -130,3 +130,21 @@ export const COOP = {
   hug: { label: 'Hug', ask: 'wants a hug', gap: 0.66, side: 0.26, len: 3.0 },
 };
 export const COOP_RANGE = 3.2; // how close you need to be to offer one
+
+// Notes left behind: tucked into a seat for whoever sits there next. One per seat.
+export const NOTE = { max: 140, days: 30, reportsToHide: 2 };
+/** Seats a note can be tucked into (not the piano bench or the game chairs). */
+export const noteSeat = (s) => !!s && !s.game && !s.piano;
+
+// Sitting still in a seat this long (seconds, no keys or mouse), you doze off.
+export const DOZE_AFTER = 45;
+/** Seats you can doze off in. */
+export const dozeSeat = (s) => !!s && !s.game && !s.piano;
+
+/** Two seats side by side, facing the same way: whoever sits in them shares a pot of tea.
+ *  (Stools at the coffee counter already have the counter, so they don't count.) */
+export function seatNeighbours(a, b) {
+  if (!a || !b || a === b || a.game || b.game || a.piano || b.piano || a.stool || b.stool) return false;
+  if (Math.abs(a.yaw - b.yaw) > 0.01) return false;
+  return Math.hypot(a.x - b.x, a.z - b.z) <= 1.6;
+}

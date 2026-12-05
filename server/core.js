@@ -8,6 +8,7 @@ import { validateSubmission, holdReason, makeFormatter, publicMessage, cleanText
 import { LIMITS } from '../shared/config.js';
 import { DEFAULT_CLOCK, announcementForSlot, currentAnnouncementSlot } from '../shared/timeline.js';
 import { createAnnouncer } from './announcer.js';
+import { weatherFromCode } from '../shared/weather.js';
 
 /** env: plain object of settings (strings). db: storage. secret: HMAC secret for visitor tokens.
  *  announcerStore: cache for voiced announcements ({ get(key), put(key, bytes), any() }). */
@@ -42,6 +43,29 @@ export function createCore({ env, db, secret, log = console, announcerStore }) {
     reads: new RateLimiter({ windowMs: 10_000, max: 60 }),
   };
   const sweepLimits = () => Object.values(limits).forEach((l) => l.sweep());
+
+  // Weather outside the window, roughly where the visitor is. The location comes from the
+  // platform (on Cloudflare, the visitor's connection; otherwise WEATHER_LAT/WEATHER_LON),
+  // is rounded to about 25 km before it leaves the server, and is never stored or logged.
+  const weatherCache = new Map(); // "lat,lon" -> { at, data }
+  const WEATHER_TTL = 15 * 60_000;
+  const weatherApi = env.WEATHER_API || 'https://api.open-meteo.com/v1/forecast';
+  async function weatherAt(lat, lon) {
+    const rl = Math.round(lat * 4) / 4, ro = Math.round(lon * 4) / 4, key = `${rl},${ro}`;
+    const hit = weatherCache.get(key);
+    if (hit && Date.now() - hit.at < WEATHER_TTL) return hit.data;
+    const u = `${weatherApi}?latitude=${rl}&longitude=${ro}&current=weather_code,temperature_2m,is_day,wind_speed_10m`;
+    const res = await fetch(u, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw new Error(`weather ${res.status}`);
+    const cur = (await res.json())?.current || {};
+    const w = weatherFromCode(cur.weather_code);
+    if (!w) throw new Error('weather: no code');
+    const data = { ...w, temp: Number.isFinite(cur.temperature_2m) ? Math.round(cur.temperature_2m) : null, wind: Number.isFinite(cur.wind_speed_10m) ? Math.round(cur.wind_speed_10m) : null };
+    if (weatherCache.size > 2000) weatherCache.clear();
+    weatherCache.set(key, { at: Date.now(), data });
+    return data;
+  }
+  const fallbackGeo = Number.isFinite(parseFloat(env.WEATHER_LAT)) && Number.isFinite(parseFloat(env.WEATHER_LON)) ? { lat: parseFloat(env.WEATHER_LAT), lon: parseFloat(env.WEATHER_LON) } : null;
 
   const J = (status, body, headers = {}) => ({
     status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
@@ -88,6 +112,13 @@ export function createCore({ env, db, secret, log = console, announcerStore }) {
       catch (e) { log.warn?.(`announcement voice failed: ${e.message}`); return J(502, { error: 'Voice unavailable.' }); }
       if (!audio) return J(404, { error: 'Voice not configured.' });
       return { status: 200, headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': String(audio.length), 'Cache-Control': 'public, max-age=600', 'X-Content-Type-Options': 'nosniff' }, body: m === 'HEAD' ? null : audio };
+    }
+    if (p === '/api/weather' && m === 'GET') {
+      if (limits.reads.take(r.ip)) return J(429, { error: 'Too many requests.' });
+      const g = r.geo && Number.isFinite(r.geo.lat) && Number.isFinite(r.geo.lon) ? r.geo : fallbackGeo;
+      if (!g) return J(200, { kind: null });
+      try { return J(200, { ...(await weatherAt(g.lat, g.lon)), source: r.geo ? 'local' : 'server' }, { 'Cache-Control': 'private, max-age=600' }); }
+      catch (e) { log.warn?.(`weather unavailable: ${e.message}`); return J(200, { kind: null }); }
     }
     if (p === '/api/visits' && m === 'GET') return J(200, { visits: world.publicVisits() });
     if (p === '/api/time' && m === 'GET') return J(200, { serverTime: Date.now() });

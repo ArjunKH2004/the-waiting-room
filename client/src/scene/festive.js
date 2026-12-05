@@ -76,7 +76,7 @@ export function buildChristmasTree(group, colliders, { x = 10.1, z = -10.2 } = {
 }
 
 /** Light snow over the apron, only outside the window wall. */
-export function buildSnow(scene, { count = 4500 } = {}) {
+export function buildSnow(scene, { count = 8000, usual = 4500 } = {}) {
   const box = { x0: -90, x1: 90, y0: APRON.groundY, y1: APRON.groundY + 45, z0: ROOM.windowZ + 1, z1: 110 };
   const pos = new Float32Array(count * 3), drift = new Float32Array(count);
   let s = 3; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -95,13 +95,22 @@ export function buildSnow(scene, { count = 4500 } = {}) {
   const tex = new THREE.CanvasTexture(c);
   const mat = new THREE.PointsMaterial({ map: tex, size: 0.26, sizeAttenuation: true, transparent: true, depthWrite: false, opacity: 0.85, color: 0xffffff });
   const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
-  let t = 0;
+  let t = 0, amount = 1;
+  geo.setDrawRange(0, usual);
   return {
+    /** How much snow: 0 none, 1 the usual light Christmas snow, 2 a proper snowfall. */
+    setAmount(a) {
+      amount = Math.max(0, a);
+      pts.visible = amount > 0.02;
+      geo.setDrawRange(0, Math.min(count, Math.round(usual * Math.max(amount, 0.02))));
+      mat.opacity = 0.85 * Math.min(1, amount);
+    },
     update(dt, env) {
+      if (!pts.visible) return;
       t += dt;
       const a = geo.attributes.position.array;
-      for (let i = 0; i < count; i++) {
-        a[i * 3 + 1] -= (0.7 + (i % 7) * 0.06) * dt;                         // slow fall
+      for (let i = 0, n = Math.min(count, geo.drawRange.count); i < n; i++) {
+        a[i * 3 + 1] -= (0.7 + (i % 7) * 0.06) * (amount > 1.2 ? 1.25 : 1) * dt; // slow fall
         a[i * 3] += Math.sin(t * 0.5 + drift[i]) * 0.25 * dt + 0.08 * dt;   // gentle sway + breeze
         if (a[i * 3 + 1] < box.y0) { a[i * 3 + 1] = box.y1; a[i * 3] = box.x0 + ((i * 7.31 + t * 13) % (box.x1 - box.x0)); }
         if (a[i * 3] > box.x1) a[i * 3] = box.x0;

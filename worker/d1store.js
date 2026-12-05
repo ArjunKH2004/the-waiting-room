@@ -1,5 +1,5 @@
 // Storage on Cloudflare D1. Same interface as the Node stores in server/db.js.
-import { nowIso, norm, normVisit, dedupe } from '../server/rows.js';
+import { nowIso, norm, normVisit, normNote, dedupe } from '../server/rows.js';
 
 export class D1Store {
   constructor(d1) { this.d1 = d1; this.kind = 'd1'; }
@@ -80,6 +80,23 @@ export class D1Store {
       put: async (k, buf) => { await this.run(`INSERT OR REPLACE INTO announcements (k, mp3, created_at) VALUES (?,?,?)`, k, buf, nowIso()); },
       any: async () => !!(await this.first(`SELECT 1 AS x FROM announcements LIMIT 1`)),
     };
+  }
+  // notes left in seats
+  async insertNote({ seat, name, body, visitorHash }) {
+    const r = await this.run(`INSERT INTO seat_notes (created_at, seat, name, body, visitor_hash) VALUES (?,?,?,?,?)`, nowIso(), seat, name, body, visitorHash);
+    return normNote(await this.first(`SELECT * FROM seat_notes WHERE id = ?`, Number(r.lastId)));
+  }
+  async activeNotes(sinceIso) { return (await this.all(`SELECT * FROM seat_notes WHERE status='visible' AND created_at >= ? ORDER BY id`, sinceIso)).map(normNote); }
+  async reportNote(id, visitorHash) {
+    const r = await this.run(`INSERT OR IGNORE INTO reports (kind,target,visitor_hash,reason,created_at) VALUES ('note',?,?,NULL,?)`, String(id), visitorHash, nowIso());
+    if (!r.changes) return null;
+    await this.run(`UPDATE seat_notes SET report_count = report_count + 1 WHERE id = ?`, id);
+    const row = await this.first(`SELECT report_count FROM seat_notes WHERE id = ?`, id);
+    return row ? Number(row.report_count) : null;
+  }
+  async setNoteStatus(id, status, note) {
+    await this.run(`UPDATE seat_notes SET status = ?, moderated_at = ? WHERE id = ?`, status, nowIso(), id);
+    await this.run(`INSERT INTO moderation_log (kind,target,action,note,created_at) VALUES ('note',?,?,?,?)`, String(id), status, note ?? null, nowIso());
   }
   async close() {}
 }

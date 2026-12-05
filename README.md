@@ -58,6 +58,7 @@ npm test
 | Scroll | camera closer / further |
 | Enter | talk in the chat box |
 | 1 – 5 | wave, nod, shrug, sigh, dance |
+| N (seated) | leave a note tucked into your seat for the next person, or read the one that's there |
 | E / click on what the crosshair points at | sit, take a coffee from LeanBean, use the kiosk, read a board |
 | R | message archive |
 | P | people in this lounge |
@@ -117,6 +118,28 @@ On the right-hand wall, **In the lounge now** lists everyone currently in your l
 waiting / seated / walking / with coffee / away). **Visiting history** shows recent arrivals and departures,
 recorded by the server across all lounges. Visitors upvote messages in the archive (one upvote per
 visitor per message, can be undone, not on your own message); counts update live for everyone.
+
+**Notes left behind.** Seated, press N to tuck a short note (140 characters, signed or anonymous) into your
+seat. A folded paper shows in the seat; whoever sits there next takes it out and reads it. One note per seat
+(not the piano bench or game chairs), one note a minute and six a day per visitor; notes with links, email
+addresses, handles, long numbers or blocklisted words are refused. Notes last 30 days. The author can take
+theirs back; two reports take a note out of its seat. Stored in `seat_notes` (D1 migration
+`worker/migrations/0002_seat_notes.sql`, applied by `npm run cf:deploy`).
+
+**Tea for two.** When two people sit side by side (same row, facing the same way), a small table with a pot of
+tea and two cups appears between them, and each is told who they are sitting with. Worked out in each browser
+from who is sitting where; nothing extra is sent.
+
+**Dozing off.** Sit still for 45 seconds without pressing a key or moving the mouse (or leave the tab in the
+background) and your character dozes: the head nods, breathing slows, little "z"s float up, and the people
+boards say DOZING. Any key or mouse movement wakes you.
+
+**Weather.** The view from the window follows the weather where each visitor is: rain over the apron and drops
+running down the glass (with its sound), drizzle, fog, overcast skies, thunderstorms with lightning and thunder,
+and snow. On Cloudflare the Worker takes the rough location of the connection (`request.cf`), the server rounds
+it to about 25 km and asks [Open-Meteo](https://open-meteo.com) (no key needed), caching each place for 15
+minutes; the location is not stored or logged. On Node, set `WEATHER_LAT` / `WEATHER_LON` for one place for
+everyone (otherwise it stays clear). Visitors can pick a fixed weather in Options → Experience & Settings.
 
 **Messages.** Serial numbers and timestamps come from the database and server clock, never from the browser.
 Moderation only changes a message's status; nothing is deleted and numbers are never reused or renumbered.

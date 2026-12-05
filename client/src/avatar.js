@@ -59,7 +59,17 @@ const puffTex = (() => {
   g.fillStyle = r; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 })();
-const BREATH_AT = 1.55; // seconds into the sigh: the end of the breath out
+const BREATH_AT = 1.55;
+
+// Dozing: little "z"s float up from the head and fade.
+const zTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.font = uiFont(700, 46); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 6; g.strokeStyle = 'rgba(20,22,25,0.55)'; g.strokeText('z', 32, 34);
+  g.fillStyle = '#f4f1ea'; g.fillText('z', 32, 34);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})(); // seconds into the sigh: the end of the breath out
 
 export class Avatar {
   constructor({ name = '', isSelf = false, look = DEFAULT_LOOK, role = '' } = {}) {
@@ -157,7 +167,12 @@ export class Avatar {
     }
   }
 
+  /** Asleep in the seat (true) or awake. */
+  setDoze(on) { this.dozing = !!on; if (!on) this.zT = 0; }
+
   update(dt, state = {}) {
+    if (this.dozing || this.zs?.length) this.updateZs(dt, state.sitting);
+    state = this.dozing ? { ...state, doze: true, wiggle: false } : state;
     const sighT = this.body.emote === 'sigh' ? this.body.emoteT : -1;
     this.body.update(dt, state);
     if (sighT >= 0 && sighT < BREATH_AT && this.body.emoteT >= BREATH_AT) this.breathe();
@@ -188,6 +203,27 @@ export class Avatar {
       this.bubble.material.opacity = Math.min(1, this.bubbleT);
       if (this.bubbleT <= 0) { this.root.remove(this.bubble); this.bubble.material.map.dispose(); this.bubble = null; }
     }
+  }
+
+  updateZs(dt, sitting) {
+    this.zs ||= [];
+    this.zT = (this.zT || 0) - dt;
+    if (this.dozing && sitting && this.zT <= 0 && this.zs.length < 4) {
+      this.zT = 1.25;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: zTex, transparent: true, depthWrite: false, opacity: 0 }));
+      sp.renderOrder = 10;
+      const top = this.body.headTop();
+      sp.position.set(0.12, top - 0.05, 0.05);
+      this.root.add(sp);
+      this.zs.push({ sp, age: 0, life: 2.6, k: this.zs.length % 2 ? -1 : 1 });
+    }
+    for (const z of this.zs) {
+      z.age += dt; const u = z.age / z.life;
+      z.sp.position.x += dt * 0.07; z.sp.position.y += dt * 0.22; z.sp.position.z += Math.sin(z.age * 3) * 0.002 * z.k;
+      z.sp.scale.setScalar(0.1 + u * 0.14);
+      z.sp.material.opacity = Math.min(1, z.age * 3) * (1 - u) * 0.95;
+    }
+    this.zs = this.zs.filter((z) => { if (z.age < z.life) return true; this.root.remove(z.sp); z.sp.material.dispose(); return false; });
   }
 
   dispose() {

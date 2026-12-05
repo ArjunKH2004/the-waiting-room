@@ -53,6 +53,7 @@ export class WaitingRoom extends DurableObject {
         try { return JSON.parse(text || '{}'); } catch { throw Object.assign(new Error('bad json'), { status: 400 }); }
       },
       ip: request.headers.get('cf-connecting-ip') || '?',
+      geo: parseGeo(request.headers.get('x-wr-geo')),
     });
     return new Response(out.body, { status: out.status, headers: { ...out.headers, ...this.core.corsHeaders(request.headers.get('Origin')) } });
   }
@@ -64,12 +65,29 @@ export default {
     if (url.pathname.startsWith('/api/') || url.pathname === '/ws' || url.pathname === '/healthz') {
       // One Durable Object for the whole site: every lounge lives in it.
       const stub = env.WAITING_ROOM.get(env.WAITING_ROOM.idFromName('lounge'));
+      // Only this Worker may say where a visitor is (for the weather): drop the header if a
+      // browser sent it, and add the rough location Cloudflare gives for the connection.
+      if (url.pathname === '/api/weather') {
+        const headers = new Headers(request.headers);
+        headers.delete('x-wr-geo');
+        const lat = Number(request.cf?.latitude), lon = Number(request.cf?.longitude);
+        if (Number.isFinite(lat) && Number.isFinite(lon)) headers.set('x-wr-geo', `${lat},${lon}`);
+        return stub.fetch(new Request(request, { headers }));
+      }
       return stub.fetch(request);
     }
     const res = await env.ASSETS.fetch(request);
     return withRange(request, res);
   },
 };
+
+/** "lat,lon" (set by the Worker above) -> { lat, lon } or null. */
+function parseGeo(h) {
+  const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(h || '');
+  if (!m) return null;
+  const lat = Number(m[1]), lon = Number(m[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
 
 /** Serve byte ranges for media (needed to stream and loop video/audio, especially in
  *  Safari) if the asset layer returned the whole file. */

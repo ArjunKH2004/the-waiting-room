@@ -74,6 +74,7 @@ export const api = {
     call('POST', `/api/messages/${serial}/helpful`, { token: visitorToken(), on }),
   voted: (serials) =>
     call('POST', '/api/messages/voted', { token: visitorToken(), serials }),
+  weather: () => call('GET', '/api/weather'),
   reportMessage: (serial, reason) =>
     call('POST', `/api/messages/${serial}/report`, { token: visitorToken(), reason }),
 };

@@ -9,7 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { nowIso, norm, normVisit, dedupe } from './rows.js';
+import { nowIso, norm, normVisit, normNote, dedupe } from './rows.js';
 
 export async function openDatabase({ databaseUrl, sqlitePath } = {}) {
   const db = databaseUrl ? new PostgresStore(databaseUrl) : new SqliteStore(sqlitePath);
@@ -74,6 +74,18 @@ class SqliteStore {
         note TEXT,
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS seat_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created_at TEXT NOT NULL,
+        seat INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        body TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'visible' CHECK (status IN ('visible','hidden')),
+        visitor_hash TEXT NOT NULL,
+        report_count INTEGER NOT NULL DEFAULT 0,
+        moderated_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS seat_notes_live ON seat_notes (status, id);
     `);
     // Added after the first release: keep older databases working.
     const cols = this.db.prepare(`PRAGMA table_info(messages)`).all().map((c) => c.name);
@@ -151,6 +163,23 @@ class SqliteStore {
   async reportsFor(kind, target) {
     return this.q(`SELECT reason, created_at FROM reports WHERE kind = ? AND target = ? ORDER BY id`).all(kind, String(target));
   }
+  // notes left in seats
+  async insertNote({ seat, name, body, visitorHash }) {
+    const r = this.q(`INSERT INTO seat_notes (created_at, seat, name, body, visitor_hash) VALUES (?,?,?,?,?)`).run(nowIso(), seat, name, body, visitorHash);
+    return normNote(this.q(`SELECT * FROM seat_notes WHERE id = ?`).get(Number(r.lastInsertRowid)));
+  }
+  async activeNotes(sinceIso) { return this.q(`SELECT * FROM seat_notes WHERE status='visible' AND created_at >= ? ORDER BY id`).all(sinceIso).map(normNote); }
+  async reportNote(id, visitorHash) {
+    const r = this.q(`INSERT OR IGNORE INTO reports (kind,target,visitor_hash,reason,created_at) VALUES ('note',?,?,NULL,?)`).run(String(id), visitorHash, nowIso());
+    if (!r.changes) return null;
+    this.q(`UPDATE seat_notes SET report_count = report_count + 1 WHERE id = ?`).run(id);
+    const row = this.q(`SELECT report_count FROM seat_notes WHERE id = ?`).get(id);
+    return row ? Number(row.report_count) : null;
+  }
+  async setNoteStatus(id, status, note) {
+    this.q(`UPDATE seat_notes SET status = ?, moderated_at = ? WHERE id = ?`).run(status, nowIso(), id);
+    this.q(`INSERT INTO moderation_log (kind,target,action,note,created_at) VALUES ('note',?,?,?,?)`).run(String(id), status, note ?? null, nowIso());
+  }
   async close() { this.db.close(); }
 }
 
@@ -205,6 +234,18 @@ class PostgresStore {
         note TEXT,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
+      CREATE TABLE IF NOT EXISTS seat_notes (
+        id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        seat INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        body TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'visible' CHECK (status IN ('visible','hidden')),
+        visitor_hash TEXT NOT NULL,
+        report_count INTEGER NOT NULL DEFAULT 0,
+        moderated_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS seat_notes_live ON seat_notes (status, id);
     `);
   }
   async q(sql, args = []) { return (await this.pool.query(sql, args)).rows; }
@@ -273,6 +314,22 @@ class PostgresStore {
   }
   async reportsFor(kind, target) {
     return this.q(`SELECT reason, created_at FROM reports WHERE kind = $1 AND target = $2 ORDER BY id`, [kind, String(target)]);
+  }
+  // notes left in seats
+  async insertNote({ seat, name, body, visitorHash }) {
+    const [r] = await this.q(`INSERT INTO seat_notes (seat, name, body, visitor_hash) VALUES ($1,$2,$3,$4) RETURNING *`, [seat, name, body, visitorHash]);
+    return normNote(r);
+  }
+  async activeNotes(sinceIso) { return (await this.q(`SELECT * FROM seat_notes WHERE status='visible' AND created_at >= $1 ORDER BY id`, [sinceIso])).map(normNote); }
+  async reportNote(id, visitorHash) {
+    const ins = await this.q(`INSERT INTO reports (kind,target,visitor_hash) VALUES ('note',$1,$2) ON CONFLICT DO NOTHING RETURNING id`, [String(id), visitorHash]);
+    if (!ins.length) return null;
+    const rows = await this.q(`UPDATE seat_notes SET report_count = report_count + 1 WHERE id = $1 RETURNING report_count`, [id]);
+    return rows.length ? Number(rows[0].report_count) : null;
+  }
+  async setNoteStatus(id, status, note) {
+    await this.q(`UPDATE seat_notes SET status = $1, moderated_at = now() WHERE id = $2`, [status, id]);
+    await this.q(`INSERT INTO moderation_log (kind,target,action,note) VALUES ('note',$1,$2,$3)`, [String(id), status, note ?? null]);
   }
   async close() { await this.pool.end(); }
 }

@@ -56,6 +56,8 @@ async function boot() {
   const archive = setupArchive();
   const people = setupPeople({ getHistory: () => app.visits || [], getPeople: () => app.peopleList(), isMuted: (id) => app.muted.has(id), toggleMute: (id) => (app.muted.has(id) ? app.muted.delete(id) : app.muted.add(id)) });
   const sound = setupSound(audio, { quality: app.quality, setQuality: (on) => app.setQuality(on), getQuality: () => app.quality });
+  $('s-weather').value = app.weatherPref;
+  $('s-weather').onchange = () => app.setWeatherPref($('s-weather').value);
   const leanbean = setupLeanBean({ MUSIC, formatStamp, getMusicTrack: () => app.musicTrack(), getCup: () => !!app.self?.cup, onCoffee: () => app.coffee(), onTrack: (i) => app.requestTrack(i), isPaused: () => app.musicPaused(), onTogglePause: () => app.toggleMusicPause(), isLightsOff: () => app.lightsOff, onToggleLights: () => app.net.send({ t: 'lights', off: !app.lightsOff }) });
   Object.assign(hud.handlers, {
     leanbean: () => leanbean.open(),

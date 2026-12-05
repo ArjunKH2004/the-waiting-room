@@ -125,6 +125,7 @@ export function createHud({ onChat }) {
     },
     hide() { hud.hidden = true; },
     time(t) { $('hud-time').textContent = t; },
+    weather(text) { $('hud-weather').textContent = text ? ` · ${text}` : ''; },
     setCounts(lounge, total, loungeId) {
       if (loungeId) this.loungeId = loungeId;
       const others = lounge - 1;

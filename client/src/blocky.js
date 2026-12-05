@@ -246,7 +246,7 @@ export class BlockyBody {
   /** A note was played at the piano: one hand taps (low notes left hand, high right). */
   tapKey(side) { this.tap = this.tap || { [-1]: 0, [1]: 0 }; this.tap[side] = 1; }
 
-  update(dt, { speed = 0, sitting = false, seatHeight = 0.45, piano = false, recline = false, wiggle = false } = {}) {
+  update(dt, { speed = 0, sitting = false, seatHeight = 0.45, piano = false, recline = false, wiggle = false, doze = false } = {}) {
     this.sit += ((sitting ? 1 : 0) - this.sit) * Math.min(1, dt * 7);
     this.lie = (this.lie || 0) + ((recline ? 1 : 0) - (this.lie || 0)) * Math.min(1, dt * 4);
     const s = this.sit;
@@ -292,6 +292,19 @@ export class BlockyBody {
       this.head.rotation.x += 0.45 * lie;
       for (const A of this.arms) { A.sh.rotation.x = -0.15 * lie + A.sh.rotation.x * (1 - lie); A.sh.rotation.z = A.side * 0.18 * lie + A.sh.rotation.z * (1 - lie); }
     } else this.hips.rotation.x = 0;
+
+    // Dozing off in a seat: the head nods forward (or rolls to one side, lying back), the
+    // breathing slows and deepens, the hands slide into the lap.
+    this.dozeAmt = (this.dozeAmt || 0) + ((doze && s > 0.5 ? 1 : 0) - (this.dozeAmt || 0)) * Math.min(1, dt * 1.1);
+    const dz = this.dozeAmt;
+    if (dz > 0.001) {
+      const slow = Math.sin(performance.now() / 1000 * 0.95), up = 1 - lie;
+      this.chest.position.y += slow * 0.016 * dz;
+      this.chest.rotation.x += 0.1 * up * dz;
+      this.head.rotation.x += (0.46 * up + 0.04 * lie) * dz + slow * 0.03 * dz;
+      this.head.rotation.z += (0.1 + 0.28 * lie) * dz;
+      for (const A of this.arms) A.sh.rotation.x += 0.28 * up * dz;
+    }
 
     // jump: simple ballistic hop of the whole body; arms up, legs tucked
     if (this.jumpV > 0 || this.jumpY > 0) {

@@ -23,3 +23,8 @@ export function dedupe(rows) {
   const seen = new Set();
   return rows.filter((r) => (seen.has(r.serial) ? false : seen.add(r.serial)));
 }
+
+export function normNote(r) {
+  if (!r) return null;
+  return { id: Number(r.id), createdAt: new Date(r.created_at).toISOString(), seat: Number(r.seat), name: r.name, body: r.body, status: r.status, visitorHash: r.visitor_hash, reportCount: Number(r.report_count || 0) };
+}

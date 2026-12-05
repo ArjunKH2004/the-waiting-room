@@ -147,6 +147,19 @@ export class AudioEngine {
     lfo.connect(lg).connect(wg.gain);
     lfo.start();
 
+    // Rain on the big window (the weather): a bright patter and a soft low wash, silent until
+    // setRain() turns them up.
+    const patter = this.loop(this.white);
+    const pf = ctx.createBiquadFilter(); pf.type = 'bandpass'; pf.frequency.value = 2400; pf.Q.value = 0.35;
+    const pf2 = ctx.createBiquadFilter(); pf2.type = 'lowpass'; pf2.frequency.value = 6000;
+    this.rainHi = ctx.createGain(); this.rainHi.gain.value = 0;
+    patter.connect(pf).connect(pf2).connect(this.rainHi).connect(this.ambBus);
+    const wash = this.loop(this.noise);
+    const wf = ctx.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 650;
+    this.rainLo = ctx.createGain(); this.rainLo.gain.value = 0;
+    wash.connect(wf).connect(this.rainLo).connect(this.ambBus);
+    if (this.rainLevel) { const r = this.rainLevel; this.rainLevel = -1; this.setRain(r); }
+
     // Lounge music.
     const el = this.musicEl = new Audio();
 
@@ -217,6 +230,34 @@ export class AudioEngine {
     // 20 kHz (open) down to ~380 Hz (shut), on a log scale so it sounds even.
     this.musicMuffle.frequency.setTargetAtTime(20000 * Math.pow(380 / 20000, m), t, 0.08);
     this.musicWall.gain.setTargetAtTime(1 - 0.78 * m, t, 0.08);
+  }
+
+  /** Rain on the window: 0 (none) .. 1 (a downpour). */
+  setRain(level) {
+    level = Math.max(0, Math.min(1, level || 0));
+    if (Math.abs(level - (this.rainLevel ?? 0)) < 0.01) return;
+    this.rainLevel = level;
+    if (!this.rainHi) return;
+    const t = this.ctx.currentTime;
+    this.rainHi.gain.setTargetAtTime(0.07 * level, t, 1.2);
+    this.rainLo.gain.setTargetAtTime(0.22 * level, t, 1.2);
+  }
+
+  /** A roll of thunder outside, muffled by the glass. strength 0..1 (closer = louder, sharper). */
+  thunder(strength = 1) {
+    if (!this.ctx || this.settings.muted || !this.noise) return;
+    const ctx = this.ctx, t0 = ctx.currentTime + 0.02, dur = 3 + strength * 3;
+    const src = ctx.createBufferSource(); src.buffer = this.noise; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(200 + strength * 500, t0); f.frequency.exponentialRampToValueAtTime(90, t0 + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.9 * strength + 0.15, t0 + 0.08 + (1 - strength) * 0.5);
+    // a couple of rumbles as it rolls away
+    g.gain.exponentialRampToValueAtTime(0.35 * strength + 0.05, t0 + dur * 0.3);
+    g.gain.exponentialRampToValueAtTime(0.5 * strength + 0.08, t0 + dur * 0.42);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f).connect(g).connect(this.ambBus);
+    src.start(t0, Math.random() * 3); src.stop(t0 + dur + 0.05);
   }
 
   /** Fade music down during announcements. */
@@ -888,6 +929,11 @@ export class AudioEngine {
       n.connect(f).connect(g).connect(out); n.start(t0 + start, Math.random()); n.stop(t0 + start + dur + 0.02);
     };
     switch (name) {
+      case 'paper':  // a folded note taken out / tucked in: a soft papery rustle
+        noise(0, 0.12, { type: 'bandpass', f0: 3200, f1: 2200, q: 0.8, vol: 0.16, attack: 0.01 });
+        noise(0.13, 0.18, { type: 'bandpass', f0: 2600, f1: 1800, q: 0.9, vol: 0.12, attack: 0.02 }); break;
+      case 'tea':    // two china cups set down on their saucers
+        tone(2637, 2600, 0, 0.18, { vol: 0.07, attack: 0.002 }); tone(3136, 3100, 0.24, 0.16, { vol: 0.06, attack: 0.002 }); break;
       case 'wave':   // a friendly two-note "hi!"
         tone(784, 784, 0, 0.16, { type: 'triangle', vol: 0.22 }); tone(1047, 1047, 0.11, 0.22, { type: 'triangle', vol: 0.2 }); break;
       case 'nod':    // two soft wood-block ticks
