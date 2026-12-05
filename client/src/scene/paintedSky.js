@@ -27,6 +27,8 @@ uniform float daylight;
 uniform sampler2D paint;
 uniform float hasPaint;
 uniform float exposure;
+uniform float overcast;
+uniform float flash;
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -244,6 +246,13 @@ void main() {
     smoothstep(0.0, -0.08, elev)
   );
 
+  // Weather: cloud cover greys the sky over; lightning lights it up for a moment.
+  // low cloud: grey by day; at night lit faintly from below by the airport
+  vec3 wxCloud = mix(vec3(0.58, 0.61, 0.66) * (0.55 + 0.45 * daylight), vec3(0.085, 0.085, 0.1), night);
+  wxCloud *= 0.92 + 0.16 * noise(vec2(az * 6.0, elev * 9.0) + time * 0.01); // soft, uneven cloud
+  col = mix(col, wxCloud, overcast);
+  col += flash * vec3(0.7, 0.75, 0.95);
+
   gl_FragColor = vec4(col / max(exposure, 0.05), 1.0);
   #include <colorspace_fragment>
 }`;
@@ -266,6 +275,8 @@ export function createPaintedSky() {
       paint: { value: null },
       hasPaint: { value: 0 },
       exposure: { value: 1 },
+      overcast: { value: 0 },
+      flash: { value: 0 },
     },
   });
 

@@ -19,8 +19,12 @@ import { createCleaner } from './cleaner.js';
 import { buildGroundCrew } from './scene/groundCrew.js';
 import { MUSIC, musicPosition, trackAt } from '../../shared/music.js';
 import { api } from './api.js';
-import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES, TV, COOP, COOP_RANGE, clampWalk, inCorridor } from '../../shared/config.js';
+import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES, TV, COOP, COOP_RANGE, DOZE_AFTER, clampWalk, inCorridor, noteSeat, dozeSeat, seatNeighbours } from '../../shared/config.js';
 import { createCoopUi } from './ui/coop.js';
+import { createNotesUi } from './ui/notes.js';
+import { buildWeather } from './scene/weather.js';
+import { buildSeatNotes, buildTeaTables } from './scene/seatExtras.js';
+import { WEATHER_KINDS, weatherWords } from '../../shared/weather.js';
 
 // Piano keys (physical key positions, so it works on any keyboard layout), one continuous
 // keyboard from C3 to A#5: white keys Q W E R T Y U I O P Z X C V B N M , . /
@@ -63,6 +67,17 @@ export class App {
     this.selfId = null;
     // Two-person actions (handshake, high five, fist bump, hug)
     this.coopUi = createCoopUi({ onPick: (k) => this.offerCoop(k), onAnswer: (from, ok) => this.net.send({ t: 'coopReply', from, ok }) });
+    // Notes left behind, tucked into seats: seat id -> note
+    this.seatNotes = new Map();
+    this.hiddenNotes = new Set(); // notes this visitor reported: no longer shown to them
+    this.notesUi = createNotesUi({
+      onSend: (text, anon) => this.net.send({ t: 'leaveNote', text, anon }),
+      onReport: (n) => { this.hiddenNotes.add(n.id); this.refreshNotes(); this.net.send({ t: 'reportNote', id: n.id }); },
+      onTakeBack: (n) => this.net.send({ t: 'takeNote', id: n.id }),
+    });
+    this.teaGreeted = new Set();
+    this.lastActive = performance.now();
+    this.weatherPref = (() => { try { const w = localStorage.getItem('wr.weather'); return w === 'local' || WEATHER_KINDS.includes(w) ? w : 'local'; } catch { return 'local'; } })();
     this.self = null;
     this.input = { keys: new Set(), dragging: false, lastX: 0, lastY: 0 };
     this.camMode = (() => { try { const m = localStorage.getItem('wr.camMode'); return ['free', 'follow', 'first'].includes(m) ? m : 'free'; } catch { return 'free'; } })();
@@ -75,6 +90,10 @@ export class App {
     this.bindInput();
     this.clockObj = new THREE.Timer();
     this.renderer.setAnimationLoop(() => this.frame());
+    // Dozing off: checked once a second (also while the tab is in the background).
+    setInterval(() => this.checkDoze(), 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { this.lastActive = performance.now(); this.checkDoze(); } });
+    this.applyWeather();
   }
 
   // ------------------------------------------------------------ setup
@@ -146,6 +165,10 @@ export class App {
     this.tree = buildChristmasTree(this.lounge.group, this.colliders);
     this.snow = buildSnow(this.scene);
     this.pillarLights = buildPillarLights(this.lounge.group);
+    this.weather = buildWeather(this.scene, { group: this.lounge.group, day: this.day, sky: this.day.sky, snow: this.snow,
+      onThunder: (k) => { if (this.mode === 'lounge') this.audio.thunder(k); } });
+    this.notePapers = buildSeatNotes(this.lounge.group, SEATS, seatHeight);
+    this.tea = buildTeaTables(this.lounge.group);
     this.applyQuality();
     this.audio.musicResync = () => { this.musicT = 0; };
     this.leanBean = createLeanBean(this.scene, {
@@ -190,11 +213,15 @@ export class App {
     const canLock = 'requestPointerLock' in c;
     const locked = () => document.pointerLockElement === c;
     const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') || document.querySelector('dialog[open]') || this.mode !== 'lounge'; };
+    const awake = () => { this.lastActive = performance.now(); if (this.self?.doze) this.checkDoze(); };
+    for (const ev of ['keydown', 'pointerdown', 'mousemove', 'wheel', 'touchstart']) window.addEventListener(ev, awake, { passive: true, capture: true });
     window.addEventListener('keydown', (e) => {
       // Ctrl+\ (Cmd+\ on a Mac): hide / show the on-screen interface, e.g. for screenshots.
       if ((e.ctrlKey || e.metaKey) && (e.code === 'Backslash' || e.code === 'IntlBackslash' || e.key === '\\')) {
         e.preventDefault(); document.body.classList.toggle('ui-hidden'); return;
       }
+      // Writing a note: keys belong to the note, never the game (e.g. S would stand you up).
+      if (this.notesUi.mode === 'write' && !typing()) { this.notesUi.focus(); if (e.key.length === 1) return; }
       if (typing()) return;
       const k = e.key.toLowerCase();
       // Esc releases the mouse (the browser insists); any other key press takes it back.
@@ -203,6 +230,7 @@ export class App {
       }
       if (this.atPiano()) { this.pianoKeyDown(e); return; }
       if (this.coopUi.open && !e.repeat && this.coopUi.key(k)) { e.preventDefault(); return; }
+      if (this.notesUi.open && !e.repeat && this.notesUi.key(k)) { e.preventDefault(); return; }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) {
         this.input.keys.add(k); if (k.startsWith('arrow')) e.preventDefault();
       }
@@ -219,6 +247,7 @@ export class App {
       else if (k === 'c') { e.preventDefault(); this.input.keys.clear(); this.hud.openBubble((t, done) => this.sendDraft(t, done)); }
       else if (k === 'l') this.hud.openOptions('identity');
       else if (k === 'v') this.cycleCamera();
+      else if (k === 'n') { e.preventDefault(); this.noteKey(); }
     });
     window.addEventListener('keyup', (e) => {
       this.input.keys.delete(e.key.toLowerCase());
@@ -457,6 +486,8 @@ export class App {
         n.send({ t: 'cup', on: this.self.cup });
       }
       this.hadWelcome = true;
+      if (Array.isArray(m.notes)) { this.seatNotes = new Map(m.notes.map((n) => [n.seat, n])); this.refreshNotes(); }
+      if (this.self) { this.self.doze = !!m.self.doze; this.self.avatar.setDoze(this.self.doze); }
       this.music = m.music ? { base: m.music.base, startedAt: m.music.startedAt, paused: m.music.paused } : null;
       this.selfSince = m.self.since;
       if (m.visits) { this.visits = m.visits; this.people.setHistory(m.visits); }
@@ -500,6 +531,8 @@ export class App {
       if (m.seat != null) this.seatsTaken.set(m.seat, m.id);
       if (m.id === this.selfId && this.self) {
         const was = this.atPiano();
+        this.self.doze = false; this.self.avatar.setDoze(false); this.lastActive = performance.now();
+        if (m.seat !== this.self.seat) { this.notesUi.close(); this.foundNote(m.seat); }
         if ((m.seat != null) !== (this.self.seat != null)) this.audio.sfx(m.seat != null ? 'sit' : 'stand');
         this.self.seat = m.seat;
         const now = this.atPiano();
@@ -520,6 +553,7 @@ export class App {
         return;
       }
       const p = this.players.get(m.id); if (!p) return;
+      p.doze = false; p.avatar.setDoze(false);
       if (p.seat != null && SEATS[p.seat]?.piano && m.seat !== p.seat) { this.audio.pianoAllOff(m.id); this.lounge.piano.releaseAll(); }
       if (this.gamePanel.open) setTimeout(() => this.gamePanel.refresh(), 0);
       if ((m.seat != null) !== (p.seat != null)) { const at = m.seat != null ? SEATS[m.seat] : p; this.audio.sfx(m.seat != null ? 'sit' : 'stand', this.heard(at.x, at.z)); }
@@ -580,6 +614,23 @@ export class App {
       this.hud.notice(m.far ? `You and ${name} are too far apart now.` : `${name} isn't up for a ${COOP[m.k]?.label.toLowerCase() || 'that'} right now.`);
     });
     on('coop', (m) => this.startCoop(m));
+    on('doze', (m) => {
+      if (m.id === this.selfId) { if (this.self) { this.self.doze = !!m.on; this.self.avatar.setDoze(m.on); } return; }
+      const p = this.players.get(m.id); if (!p) return;
+      p.doze = !!m.on; p.avatar.setDoze(m.on);
+    });
+    on('seatNote', (m) => {
+      if (m.note) this.seatNotes.set(m.seat, m.note); else this.seatNotes.delete(m.seat);
+      this.refreshNotes();
+      // the note in your hand was taken back or reported away
+      if (!m.note && this.notesUi.mode === 'read' && this.self?.seat === m.seat) this.notesUi.close();
+    });
+    on('noteResult', (m) => {
+      if (!m.ok) { if (this.notesUi.mode === 'write') this.notesUi.failed(m.text); else this.hud.notice(m.text); return; }
+      this.notesUi.close();
+      this.audio.sfx('paper');
+      this.hud.notice('Your note is tucked into the seat. Whoever sits here next will find it.');
+    });
     on('emote', (m) => {
       if (m.id === this.selfId) return;
       const p = this.players.get(m.id); if (!p) return;
@@ -624,9 +675,9 @@ export class App {
     if (this.peopleT > 0) return;
     this.peopleT = 1;
     const fmt = (ms) => (ms ? this.timeFmt.format(new Date(ms)) : '');
-    const status = (p, seated, cup, moving, away) => (away ? 'AWAY' : seated ? 'SEATED' : cup ? 'WITH COFFEE' : moving ? 'WALKING' : 'WAITING');
+    const status = (p, seated, cup, moving, away) => (away ? 'AWAY' : p?.doze && seated ? 'DOZING' : seated ? 'SEATED' : cup ? 'WITH COFFEE' : moving ? 'WALKING' : 'WAITING');
     const list = [];
-    if (this.self && this.mode === 'lounge') list.push({ name: this.selfName, arrived: fmt(this.selfSince), self: true, status: status(null, this.self.seat != null, this.self.cup, this.self.speed > 0.3, false), since: this.selfSince || 0 });
+    if (this.self && this.mode === 'lounge') list.push({ name: this.selfName, arrived: fmt(this.selfSince), self: true, status: status(this.self, this.self.seat != null, this.self.cup, this.self.speed > 0.3, false), since: this.selfSince || 0 });
     for (const p of this.players.values()) list.push({ name: p.name, arrived: fmt(p.since), status: status(p, p.seat != null, p.avatar.cup.visible, p.speed > 0.5, p.away), since: p.since || 0 });
     list.sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || a.since - b.since);
     this.people.setHere(list);
@@ -651,6 +702,7 @@ export class App {
     if (p.seat != null) this.seatsTaken.set(p.seat, p.id);
     r.avatar.setCup(p.cup);
     if (p.look) r.avatar.setLook(p.look);
+    r.doze = !!p.doze; r.avatar.setDoze(r.doze);
   }
   removePlayer(id) {
     const r = this.players.get(id); if (!r) return;
@@ -743,7 +795,12 @@ export class App {
 
   interactionTarget() {
     const s = this.self; if (!s) return null;
-    if (s.seat != null) return { kind: 'stand', label: SEATS[s.seat]?.piano ? 'Stop playing' : SEATS[s.seat]?.game ? 'Leave the table' : 'Stand up' };
+    if (s.seat != null) {
+      const here = SEATS[s.seat];
+      if (here?.piano || here?.game) return { kind: 'stand', label: here.piano ? 'Stop playing' : 'Leave the table' };
+      const note = this.noteIn(s.seat);
+      return { kind: 'stand', label: note ? 'Stand up  ·  N: read the note in this seat' : noteSeat(here) ? 'Stand up  ·  N: leave a note in this seat' : 'Stand up' };
+    }
     const d = (p) => Math.hypot(p.x - s.x, p.z - s.z);
     if (d({ x: POINTS.kiosk.x, z: POINTS.kiosk.z + 0.8 }) < 1.6) return { kind: 'kiosk', label: 'Leave a message' };
     if (d(COFFEE_SPOT) < 2.4) return { kind: 'talk', label: 'Talk to LeanBean (coffee, music, lights)' };
@@ -753,7 +810,7 @@ export class App {
       const dist = d(seat);
       if (dist < bd) { bd = dist; best = seat; }
     }
-    if (best) return { kind: 'sit', seat: best, label: seatLabel(best) };
+    if (best) return { kind: 'sit', seat: best, label: seatLabel(best) + (this.noteIn(best.id) ? ' - there is a note tucked into this seat' : '') };
     let near = null, nd = 1.6;
     for (const pl of this.players.values()) { const dd = d(pl); if (pl.seat == null && dd < nd) { nd = dd; near = pl; } }
     if (near) return this.coopTarget(near);
@@ -762,6 +819,101 @@ export class App {
     if (s.x > 15.5 && s.z > -7.5 && s.z < 7.5) return { kind: 'boards', label: "See who's here and who has passed through" };
     return null;
   }
+
+  // ------------------------------------------------------------ notes left behind
+  /** The note in a seat, unless this visitor reported it. */
+  noteIn(seatId) { const n = this.seatNotes.get(seatId); return n && !this.hiddenNotes.has(n.id) ? n : null; }
+  refreshNotes() { this.notePapers.set([...this.seatNotes.values()].filter((n) => !this.hiddenNotes.has(n.id)).map((n) => n.seat)); }
+  /** Sat down: if a note is tucked in here, take it out and read it. */
+  foundNote(seatId) {
+    const n = seatId != null ? this.noteIn(seatId) : null;
+    if (!n) return;
+    clearTimeout(this.noteTimer);
+    this.noteTimer = setTimeout(() => {
+      if (this.self?.seat !== seatId || this.notesUi.open || this.coopUi.open) return;
+      this.audio.sfx('paper');
+      this.notesUi.read(n);
+    }, 650);
+  }
+  /** N: read the note in your seat, or write one to leave there. */
+  noteKey() {
+    const s = this.self; if (!s) return;
+    if (s.seat == null) return this.hud.notice('Sit down first - notes are tucked into seats for the next person who sits there.');
+    if (!noteSeat(SEATS[s.seat])) return;
+    if (this.notesUi.open) return this.notesUi.close();
+    const n = this.noteIn(s.seat);
+    if (n) { this.audio.sfx('paper'); this.notesUi.read(n); return; }
+    if (this.seatNotes.has(s.seat)) return this.hud.notice('There is already a note in this seat. Try another one.');
+    this.input.keys.clear();
+    this.notesUi.write({ name: this.selfName });
+  }
+
+  // ------------------------------------------------------------ dozing off
+  /** Seated and nothing pressed or moved for a while (or the tab in the background): doze off. */
+  checkDoze() {
+    const s = this.self;
+    if (!s || this.mode !== 'lounge' || this.net.status !== 'connected') return;
+    const seat = s.seat != null ? SEATS[s.seat] : null;
+    const idle = (performance.now() - this.lastActive) / 1000;
+    const want = !!(seat && dozeSeat(seat) && !this.notesUi.open && (document.hidden || idle > DOZE_AFTER));
+    if (want === !!s.doze) return;
+    s.doze = want; s.avatar.setDoze(want);
+    this.net.send({ t: 'doze', on: want });
+  }
+
+  // ------------------------------------------------------------ tea for two
+  /** Pairs of people sitting side by side share a pot of tea (and you're told who you're with). */
+  updateTea(dt) {
+    this.teaT = (this.teaT || 0) - dt;
+    if (this.teaT <= 0) {
+      this.teaT = 0.5;
+      const taken = [...this.seatsTaken].map(([sid, pid]) => ({ seat: SEATS[sid], pid })).filter((o) => o.seat);
+      const pairs = [];
+      for (let i = 0; i < taken.length; i++) for (let j = i + 1; j < taken.length; j++) {
+        const a = taken[i], b = taken[j];
+        if (a.pid === b.pid || !seatNeighbours(a.seat, b.seat)) continue;
+        pairs.push([a.seat, b.seat]);
+        const mine = a.pid === this.selfId ? b : b.pid === this.selfId ? a : null;
+        if (mine && this.mode === 'lounge') {
+          const key = `${mine.pid}:${Math.min(a.seat.id, b.seat.id)}-${Math.max(a.seat.id, b.seat.id)}`;
+          if (!this.teaGreeted.has(key)) {
+            this.teaGreeted.add(key);
+            const who = this.players.get(mine.pid)?.name || 'someone';
+            this.hud.notice(`You're sitting with ${who}. LeanBean sends over a pot of tea for two.`);
+            this.audio.sfx('tea');
+          }
+        }
+      }
+      // forget greetings for pairs that have split up, so sitting together again says hello again
+      const live = new Set(pairs.map(([a, b]) => `${Math.min(a.id, b.id)}-${Math.max(a.id, b.id)}`));
+      for (const k of [...this.teaGreeted]) if (!live.has(k.split(':')[1])) this.teaGreeted.delete(k);
+      this.tea.sync(pairs);
+    }
+    this.tea.update(dt);
+    this.notePapers.update(dt, this.seatsTaken);
+  }
+
+  // ------------------------------------------------------------ weather
+  /** 'local' (the weather where you are) or a kind from shared/weather.js. */
+  setWeatherPref(v) {
+    this.weatherPref = v === 'local' || WEATHER_KINDS.includes(v) ? v : 'local';
+    try { localStorage.setItem('wr.weather', this.weatherPref); } catch {}
+    this.applyWeather();
+  }
+  async applyWeather() {
+    clearTimeout(this.weatherTimer);
+    const pref = this.weatherPref;
+    if (pref !== 'local') { this.weather.set(pref, 1); this.hud.weather?.(weatherWords(pref, 1)); return; }
+    this.weatherTimer = setTimeout(() => this.applyWeather(), 20 * 60_000); // check again now and then
+    let w = null;
+    try { w = await api.weather(); } catch {}
+    if (this.weatherPref !== 'local') return;
+    const kind = w?.kind && WEATHER_KINDS.includes(w.kind) ? w.kind : 'clear';
+    const first = !this.weatherSet; this.weatherSet = true;
+    this.weather.set(kind, w?.intensity ?? 1, { now: first });
+    this.hud.weather?.(w?.kind ? `${weatherWords(kind, w.intensity)}${w.temp != null ? `, ${w.temp}°C` : ''}` : '');
+  }
+
   // ------------------------------------------------------------ piano
   atGame() { const s = this.self; return !!(s && s.seat != null && SEATS[s.seat]?.game); }
   /** side -> name of who sits at that game's chairs. */
@@ -1026,7 +1178,9 @@ export class App {
     this.exterior.update(dt, env);
     this.tree.update(dt, env);
     this.pillarLights.update(dt, env);
+    this.weather.update(dt, env);
     this.snow.update(dt, env);
+    this.audio.setRain(this.mode === 'lounge' ? Math.min(1, this.weather.cur.rain * 1.1) : 0);
     // LeanBean reacts to everyone in the lounge (you and the other visitors).
     const crowd = [];
     if (this.self && this.mode === 'lounge') crowd.push({ id: this.selfId || 'me', x: this.self.x, z: this.self.z, name: this.selfName, self: true });
@@ -1050,7 +1204,7 @@ export class App {
     const L = this.lounge.lights;
     const wm = phase * 1440, ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
     const evening = Math.max(ramp(18 * 60, 18 * 60 + 30, wm), 1 - ramp(5 * 60, 5 * 60 + 30, wm)); // 18:00->18:30 up, 05:00->05:30 down
-    const night = Math.max(env.lightsOn, evening);
+    const night = Math.max(env.lightsOn, evening, this.weather.state.gloom * 0.5); // a dark, rainy day: lights up a little
     this.lightLevel = (this.lightLevel ?? 1) + ((this.lightsOff ? 0 : 1) - (this.lightLevel ?? 1)) * Math.min(1, dt * 2.5);
     const on = this.lightLevel;
     for (const p of L.points) p.intensity = (2.3 + night * 3.3) * (0.08 + 0.92 * on);
@@ -1070,6 +1224,7 @@ export class App {
 
     // boards
     this.updatePeopleBoard(dt);
+    this.updateTea(dt);
     this.musicT = (this.musicT || 0) - dt;
     if (this.musicT <= 0 && this.mode === 'lounge') { this.musicT = 1; this.audio.syncMusic(this.music, now); }
     // Only boards in view are drawn; the rest keep turning (for the sound) without drawing.
