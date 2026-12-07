@@ -243,8 +243,18 @@ export class BlockyBody {
   playCoop(kind, len) { this.emote = 'co:' + kind; this.emoteT = 0; this.emoteLen = len; }
   get jumping() { return this.jumpY > 0 || this.jumpV > 0; }
 
-  /** A note was played at the piano: one hand taps (low notes left hand, high right). */
-  tapKey(side) { this.tap = this.tap || { [-1]: 0, [1]: 0 }; this.tap[side] = 1; }
+  /**
+   * A note was played at the piano: one hand taps. side: +1 is the character's left hand (it
+   * faces +z, so its left is +x), -1 the right. along: where the note is on the keyboard, from
+   * 0 (lowest, on the player's left) to 1 (highest); the hand leans over towards it.
+   */
+  tapKey(side, along = 0.5) {
+    this.tap = this.tap || { [-1]: 0, [1]: 0 };
+    this.reach = this.reach || { [-1]: 0, [1]: 0 };
+    this.tap[side] = 1;
+    this.reachTo = this.reachTo || { [-1]: 0, [1]: 0 };
+    this.reachTo[side] = (0.5 - along) * 0.7; // + swings the hand towards +x (the player's left)
+  }
 
   update(dt, { speed = 0, sitting = false, seatHeight = 0.45, piano = false, recline = false, wiggle = false, doze = false } = {}) {
     this.sit += ((sitting ? 1 : 0) - this.sit) * Math.min(1, dt * 7);
@@ -277,11 +287,14 @@ export class BlockyBody {
       if (piano) {
         // Hands forward on the keys; a played note dips that hand.
         const tap = this.tap ? this.tap[A.side] || 0 : 0;
-        A.sh.rotation.x = -1.2 + tap * 0.18;
-        A.sh.rotation.z = -A.side * 0.12;
+        A.sh.rotation.x = -1.2 + tap * 0.3;
+        A.sh.rotation.z = -A.side * 0.12 + (this.reach ? this.reach[A.side] : 0);
       }
     }
-    if (this.tap) for (const k of [-1, 1]) this.tap[k] = Math.max(0, this.tap[k] - dt * 7);
+    if (this.tap) for (const k of [-1, 1]) {
+      this.tap[k] = Math.max(0, this.tap[k] - dt * 7);
+      this.reach[k] += ((piano ? this.reachTo[k] : 0) - this.reach[k]) * Math.min(1, dt * 14);
+    }
 
     // Lying back on a recliner: the body tips back with the chair (1 rad), legs up on the
     // footrest, head tilted forward a little to look out, arms resting on the armrests.

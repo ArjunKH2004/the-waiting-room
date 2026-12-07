@@ -34,6 +34,9 @@ const PIANO_ORDER = ['KeyQ', 'Digit2', 'KeyW', 'Digit3', 'KeyE', 'KeyR', 'Digit5
   'KeyB', 'KeyH', 'KeyN', 'KeyJ', 'KeyM', 'Comma', 'KeyL', 'Period', 'Semicolon', 'Slash', 'Quote'];
 export const PIANO_CODES = Object.fromEntries(PIANO_ORDER.map((c, i) => [c, PIANO.low + i]));
 const PIANO_SEAT = SEATS.find((s) => s.piano);
+// Which hand plays a note: Q to P (C3-E4) the left hand (+1), Z to / (F4 up) the right (-1);
+// and how far along the keyboard it is (0 lowest, 1 highest), so the hand leans over to it.
+const pianoHand = (n) => [n <= 64 ? 1 : -1, (n - PIANO.low) / (PIANO.high - PIANO.low)];
 import { dayPhase, formatWorldTime, announcementForSlot, currentAnnouncementSlot } from '../../shared/timeline.js';
 
 const WALK_SPEED = 2.4;
@@ -598,7 +601,7 @@ export class App {
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
       const pan = ((PIANO.x - cam.x) * right.x + (PIANO.z - cam.z) * right.z) / Math.max(1, d);
       this.audio.pianoOn(m.id, m.n, { gain, pan });
-      p.avatar.tapKey(m.n < 65 ? -1 : 1);
+      p.avatar.tapKey(...pianoHand(m.n));
       this.cleaner.react('piano', PIANO);
     });
     on('coopAsk', (m) => {
@@ -943,7 +946,7 @@ export class App {
     if (on) this.audio.pianoOn(this.selfId, n); else this.audio.pianoOff(this.selfId, n);
     this.lounge.piano.press(n, on);
     this.hud.pianoKey(n, on);
-    if (on) { this.self?.avatar.tapKey(n < 65 ? -1 : 1); this.cleaner.react('piano', PIANO); }
+    if (on) { this.self?.avatar.tapKey(...pianoHand(n)); this.cleaner.react('piano', PIANO); }
     this.net.send({ t: 'note', n, on: on ? 1 : 0 });
   }
 
