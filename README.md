@@ -110,7 +110,7 @@ All animation (walking, sitting, gestures, holding a cup) is procedural. A look 
 **The opening.** Before the arrival screen, a short letter (signed savyasachi) types itself out over a moving
 Starry Night (the same painted sky video the lounge uses). Press any key or tap to begin (it fades through black to the letter); Enter or a tap finishes
 the line being typed, Esc or "skip" shows it all, and the letter scrolls itself as it reaches the bottom.
-"come on in" fades to black, then the starry sky returns with the arrival menu fading in; the sky stays on behind the arrival screen and the character editor,
+"come on in" fades to black (held for 1.5 s), then the starry sky returns with the arrival menu fading in; the sky stays on behind the arrival screen and the character editor,
 with messages visitors left at the kiosk drifting past in columns beside the menu (`client/src/ui/introNotes.js`,
 only messages that passed moderation). The 3D lounge does not draw until the visitor walks in. The typewriter
 clicks and two ambient swells (night air and a low chord as the letter begins; air, a warm chord and three soft
@@ -146,7 +146,8 @@ boards say DOZING. Any key or mouse movement wakes you. From 30 seconds you look
 **Expressions.** Every face can look happy, sad, tired or asleep, with its own version for each eye, brow
 and mouth style and for each preset character (client/src/pixelArt.js and presetArt.js). Emotes set the
 face: wave, nod, dance, jump and all the two-person emotes (handshake, high five, fist bump, hug) are happy;
-sigh is sad; shrug is tired. Drowsy is tired and dozing is asleep. The editor preview shows the moods now
+sigh is sad; shrug is tired. The mood stays on the face after the emote ends (6 s, 8 s for a sigh, 1.5 s
+for a plain jump) before going back to neutral. Drowsy is tired and dozing is asleep. The editor preview shows the moods now
 and then.
 
 **Weather.** The view from the window follows the weather where each visitor is: rain over the apron and drops

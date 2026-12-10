@@ -116,6 +116,7 @@ export function runOpening() {
     const sky = root.querySelector('.op-sky');
     const webm = sky.canPlayType('video/webm; codecs="vp9"');
     const still = assetUrl('/sky/starry-night-still.jpg');
+    sky.crossOrigin = 'anonymous'; // same request as the lounge sky's copy, so it can come from cache
     sky.poster = still; root.style.backgroundImage = `url("${still}")`; // shown until the video plays
     sky.src = assetUrl(webm ? '/sky/starry-night-loop.webm' : '/sky/starry-night-loop.mp4');
     sky.muted = true; sky.loop = true; sky.playsInline = true;
@@ -209,16 +210,22 @@ export function runOpening() {
       letter.replaceChildren(...paras.map((p) => el('p', 'op-p done' + (p.cls ? ' ' + p.cls : ''), p.text)));
       finish(true); // skipped: straight to the end
     }
-    // A change of scene: fade to black, swap what is behind it, then lift the black.
-    function throughBlack(swap) {
+    // A change of scene: fade to black, swap what is behind it, stay black a moment (1.5 s),
+    // then lift the black; `lifted` runs as the next scene starts to show.
+    const BLACK_HOLD = 1500;
+    function throughBlack(swap, lifted = () => {}) {
       const black = el('div', 'op-black'); black.setAttribute('aria-hidden', 'true');
       document.body.append(black);
+      const still = reduceMotion();
       requestAnimationFrame(() => requestAnimationFrame(() => black.classList.add('on')));
       setTimeout(() => {
         swap();
-        black.classList.remove('on');
-        setTimeout(() => black.remove(), 1600);
-      }, reduceMotion() ? 0 : 1100);
+        setTimeout(() => {
+          black.classList.remove('on');
+          lifted();
+          setTimeout(() => black.remove(), 1600);
+        }, still ? 0 : BLACK_HOLD);
+      }, still ? 0 : 1100);
     }
     function begin(instant = false) {
       if (stage !== 'start') return;
@@ -228,7 +235,7 @@ export function runOpening() {
       const toLetter = () => { root.classList.add('reading'); start.setAttribute('aria-hidden', 'true'); };
       if (instant) { toLetter(); return; } // "skip" from the start screen: straight to the whole letter
       // through black to the letter; the typing starts once the black has lifted
-      throughBlack(() => { toLetter(); if (stage === 'letter' && !cur) timer = setTimeout(nextParagraph, 1400); });
+      throughBlack(toLetter, () => { if (stage === 'letter' && !cur) timer = setTimeout(nextParagraph, 1400); });
     }
     function comeIn() {
       if (stage === 'gone') return;
@@ -241,10 +248,13 @@ export function runOpening() {
       // backdrop of the menu (and the character editor) until closeOpening().
       throughBlack(() => {
         root.classList.add('menu');
-        document.body.classList.add('sky-menu', 'menu-in');
+        document.body.classList.add('sky-menu');
         root.querySelectorAll('button').forEach((b) => { b.tabIndex = -1; });
-        setTimeout(() => document.body.classList.remove('menu-in'), 2600);
         resolve();
+      }, () => {
+        // the menu fades in as the black lifts
+        document.body.classList.add('menu-in');
+        setTimeout(() => document.body.classList.remove('menu-in'), 2600);
       });
       setTimeout(() => snd.close(), 9000); // let the bells ring out
     }

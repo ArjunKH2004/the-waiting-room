@@ -143,8 +143,10 @@ Decisions made where the brief left room, and why.
   - **Colours across the day:** pale blue with stroke-clouds by day, ochre and orange at dusk, ultramarine and
     gold at night.
 - **Video sky (current):** the owner supplied a 60-second, seamlessly looping, AI-generated painted-sky video. It is:
-  - re-encoded to 720p as VP9 WebM (12.5 MB) and H.264 MP4 (10.2 MB); the original was 27 MB at 1080p, with
-    little visible difference;
+  - re-encoded to 540p as VP9 WebM (3.9 MB) and H.264 MP4 (4.5 MB), two-pass at a fixed bitrate; the original
+    was 27 MB at 1080p and an earlier 720p encode 12.5 MB, with little visible difference behind the veil;
+  - downloaded and decoded once at a time: the opening and arrival screen play it full screen, and the lounge's
+    copy only starts when the visitor walks in (by then it is usually cached);
   - played muted, looping and inline, as a three.js `VideoTexture`;
   - mapped onto the sky dome with one copy across the half of the sky seen through the windows and a mirror
     image behind, so there is no seam.
@@ -223,7 +225,11 @@ Decisions made where the brief left room, and why.
 - All panels are native `<dialog>`s (keyboard and Esc support). Announcements are captioned, and the boards can
   be read as text (press E near them). The archive is plain HTML.
 - `prefers-reduced-motion` makes the split-flap boards change instantly.
-- Lighting quality (shadows, bloom) can be turned down in Sound settings.
+- Lighting quality (shadows, bloom) can be turned down in Sound settings. The lounge also keeps pace on its own:
+  it renders at most one pixel per CSS pixel and, if frames run slower than about 38 a second, lowers the
+  resolution (down to 60%) and then drops the glow pass (`App.keepPace` in `client/src/app.js`).
+- The page loads in two parts: a 10 KB script that starts the opening letter, and the lounge (about 1 MB with
+  three.js), which loads behind the letter (`client/src/main.js`, `client/src/lounge.js`).
 - Credits are reachable from the arrival screen, Help and the farewell screen.
 
 ## Debugging

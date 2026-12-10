@@ -128,7 +128,9 @@ export class App {
 
   applyQuality() {
     const r = this.renderer;
-    r.setPixelRatio(this.quality ? Math.min(2, devicePixelRatio) : 1);
+    // Render at 1 CSS pixel per pixel at most (lower if the frame rate drops: see keepPace()).
+    // The post-processing chain already ran at that size; drawing more is cost without gain.
+    this.setRes(this.res ?? 1);
     r.shadowMap.enabled = this.quality;
     this.bloom.enabled = this.quality;
     // Lighter on slower machines: split-flaps change instantly, and the decorative extra lights
@@ -139,7 +141,31 @@ export class App {
     this.scene.traverse((o) => { if (o.material) { const m = Array.isArray(o.material) ? o.material : [o.material]; m.forEach((x) => { x.needsUpdate = true; }); } });
     if (this.composer) this.composer.setSize(window.innerWidth, window.innerHeight);
   }
-  setQuality(on) { this.quality = on; try { localStorage.setItem(QUALITY_KEY, on ? 'high' : 'low'); } catch {} this.applyQuality(); }
+  setRes(pr) {
+    this.res = pr;
+    this.renderer.setPixelRatio(pr);
+    this.composer?.setPixelRatio(pr);
+  }
+  // Keeping up on slower machines: every 2 s, if frames averaged slower than ~38 per second,
+  // draw fewer pixels (down to 60%), and past that drop the glow and multisampling pass.
+  // When frames are quick again for a while, resolution comes back up.
+  keepPace(rawDt) {
+    if (rawDt > 0.5) return; // a stall or a return to the tab, not the steady pace
+    const p = this.pace ||= { t: 0, n: 0, good: 0, warm: 0 };
+    if (p.warm < 5) { p.warm += rawDt; return; } // the first seconds compile shaders and load textures
+    p.t += rawDt; p.n++;
+    if (p.t < 2) return;
+    const avg = p.t / p.n; p.t = 0; p.n = 0;
+    if (avg > 1 / 38) {
+      p.good = 0;
+      if (this.res > 0.65) this.setRes(Math.max(0.6, Math.round((this.res - 0.15) * 100) / 100));
+      else if (!this.lite) this.lite = true;
+    } else if (avg < 1 / 55 && ++p.good >= 3) {
+      p.good = 0;
+      if (this.res < 1) this.setRes(Math.min(1, Math.round((this.res + 0.1) * 100) / 100));
+    }
+  }
+  setQuality(on) { this.quality = on; this.lite = false; this.pace = null; try { localStorage.setItem(QUALITY_KEY, on ? 'high' : 'low'); } catch {} this.applyQuality(); }
 
   initWorld() {
     this.lounge = buildLounge();
@@ -1302,7 +1328,8 @@ export class App {
       this.hud.placeBubble((p.x + 1) / 2 * window.innerWidth, (1 - p.y) / 2 * window.innerHeight);
     }
     if (!this.envCaptured) { this.captureReflections(); this.envCaptured = true; }
-    if (this.quality) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    if (this.quality && !this.lite) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    this.keepPace(rawDt);
     this.tvScreen.update(dt, { visible: this.mode === 'lounge', locked: !!this.isLocked?.() });
   }
 }

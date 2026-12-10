@@ -16,6 +16,10 @@ const EMOTE_FACE = {
   shrug: 'tired', sigh: 'sad',
   handshake: 'happy', highfive: 'happy', fistbump: 'happy', hug: 'happy',
 };
+// How long (seconds) the face keeps that mood after the emote ends, before easing back to
+// neutral: a feeling outlasts the gesture. A plain jump only brightens the face briefly.
+const FACE_LINGER = { happy: 6, sad: 8, tired: 6 };
+const JUMP_LINGER = 1.5;
 
 function textSprite(text, { size = 34, bg = 'rgba(20,22,25,0.72)', fg = '#f1ece2', maxW = 420, scale = 0.0042 } = {}) {
   const c = document.createElement('canvas');
@@ -184,7 +188,11 @@ export class Avatar {
   updateFace(dt) {
     const b = this.body, kind = b.emote ? b.emote.replace(/^co:/, '') : b.jumping ? 'jump' : null;
     const now = kind && EMOTE_FACE[kind];
-    if (now) this.faceHold = { ex: now, t: 1.2 };
+    if (now) {
+      const t = kind === 'jump' ? JUMP_LINGER : FACE_LINGER[now];
+      // a hop right after a wave shouldn't cut the wave's longer smile short
+      if (!(this.faceHold?.ex === now && this.faceHold.t > t)) this.faceHold = { ex: now, t };
+    }
     else if (this.faceHold && (this.faceHold.t -= dt) <= 0) this.faceHold = null;
     const ex = this.faceOverride || (this.dozing ? 'sleeping' : this.faceHold ? this.faceHold.ex : this.drowsy ? 'tired' : 'neutral');
     b.setExpression?.(ex);

@@ -294,7 +294,6 @@ export function createPaintedSky() {
   const src = assetUrl(videoPath);
 
   Object.assign(video, {
-    src,
     muted: true,
     loop: true,
     playsInline: true,
@@ -324,17 +323,27 @@ export function createPaintedSky() {
   });
 
   const tryPlay = () => {
+    if (!video.src || !video.paused) return;
     video.play().catch((err) => {
       console.warn('[PaintedSky] Video playback blocked:', err);
     });
   };
 
-  tryPlay();
-
   // Autoplay can be blocked until the first interaction.
-  for (const ev of ['pointerdown', 'keydown']) {
-    window.addEventListener(ev, tryPlay, { once: true });
-  }
+  const onInput = () => tryPlay();
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, onInput);
+  video.addEventListener('playing', () => { for (const ev of ['pointerdown', 'keydown']) window.removeEventListener(ev, onInput); }, { once: true });
+
+  // While the opening letter and arrival screen show the same loop full screen, this copy
+  // waits: one download and one video decoder at a time. It starts once the opening closes
+  // (the file is then usually in the browser cache already).
+  const begin = () => { video.src = src; tryPlay(); };
+  if (document.body.classList.contains('opening-on')) {
+    const mo = new MutationObserver(() => {
+      if (!document.body.classList.contains('opening-on')) { mo.disconnect(); begin(); }
+    });
+    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  } else begin();
 
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(1, 64, 32),

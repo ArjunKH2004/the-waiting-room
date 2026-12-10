@@ -503,6 +503,10 @@ body.ui-hidden #hud > #game-panel { visibility: visible; }
   opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.9s ease, visibility 0.9s; }
 .opening.menu .op-veil { background: radial-gradient(ellipse 60% 70% at 50% 50%, rgba(5, 8, 22, 0.72), rgba(4, 6, 16, 0.9)); }
 body.sky-menu #intro { background: none; }
+.op-black { position: fixed; inset: 0; z-index: 80; background: #000; opacity: 0; pointer-events: none; transition: opacity 1.4s ease; }
+.op-black.on { opacity: 1; pointer-events: auto; transition-duration: 1s; }
+body.menu-in #intro .intro-card, body.menu-in #intro .intro-notes { animation: op-menu-in 1.5s 0.6s ease both; }
+@keyframes op-menu-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 /* messages from earlier visitors, drifting beside the menu */
 .intro-notes { position: absolute; top: 0; bottom: 0; width: min(290px, 21vw); overflow: hidden; text-align: left;
@@ -522,6 +526,7 @@ body.sky-menu #intro { background: none; }
 @media (max-width: 900px) { .intro-notes { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .op-sky, .op-press, .op-caret, .in-track { animation: none; }
+  .op-sky, .op-press, .op-caret, .in-track, body.menu-in #intro .intro-card, body.menu-in #intro .intro-notes { animation: none; }
+  .op-black, .op-black.on { transition: none; }
   .intro-notes { overflow-y: auto; }
 }
