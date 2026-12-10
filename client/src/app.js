@@ -1171,6 +1171,7 @@ export class App {
 
   frame() {
     this.clockObj.update();
+    if (document.body.classList.contains('opening-on')) return; // the opening letter covers everything
     const rawDt = this.clockObj.getDelta();
     const dt = Math.min(0.05, rawDt);
     const flapDt = Math.min(0.25, rawDt); // boards keep mechanical time even on slow frames

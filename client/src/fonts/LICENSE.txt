@@ -3,11 +3,6 @@ Copyright (c) 2023 GitHub Inc. https://github.com/github/mona-sans
 Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
 (Variable font files as served by Google Fonts, unmodified.)
 
-Courier Prime (courier-prime-latin.woff2, courier-prime-bold-latin.woff2)
-Copyright (c) 2015 The Courier Prime Project Authors. https://github.com/quoteunquoteapps/CourierPrime
-Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
-
-Caveat (caveat-latin.woff2)
-Copyright (c) 2014 The Caveat Project Authors. https://github.com/googlefonts/caveat
-Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
-(As served by Google Fonts, unmodified.)
+Bright Chalk (bright-chalk.woff2)
+Copyright (c) 2023 by Misti's Fonts. All rights reserved. Bright Chalk is a trademark of Misti's Fonts.
+Supplied by the site owner and used under their licence. Subset to Latin and converted to WOFF2.

@@ -109,7 +109,10 @@ All animation (walking, sitting, gestures, holding a cup) is procedural. A look 
 
 **The opening.** Before the arrival screen, a short letter (signed savyasachi) types itself out over a moving
 Starry Night (the same painted sky video the lounge uses). Press any key or tap to begin; Enter or a tap finishes
-the line being typed, Esc or "skip" shows it all, and "come on in" fades to the arrival screen. The typewriter
+the line being typed, Esc or "skip" shows it all, and the letter scrolls itself as it reaches the bottom.
+"come on in" fades the letter away; the starry sky stays on behind the arrival screen and the character editor,
+with messages visitors left at the kiosk drifting past in columns beside the menu (`client/src/ui/introNotes.js`,
+only messages that passed moderation). The 3D lounge does not draw until the visitor walks in. The typewriter
 clicks are synthesised in the browser and can be turned off in the corner. Text: `client/src/ui/opening.js`.
 
 **Message boards.** Three split-flap boards on the back wall:
@@ -244,7 +247,12 @@ Also shown in the app (Credits, on the arrival screen and in Help).
 - **Characters:** blocky voxel characters with pixel-art faces, made in code for this project.
 - **Sky:** an AI-generated animated loop after Vincent van Gogh's *The Starry Night* (1889, public domain), supplied by
   the project team (`client/public/sky/`). It is mapped onto the sky dome by `client/src/scene/paintedSky.js`,
-  which also draws a procedural painted sky as a fallback.
+  which also draws a procedural painted sky as a fallback. The same loop (plus a still frame,
+  `starry-night-still.jpg`) is the backdrop of the opening letter and the arrival screen.
+- **Opening letter:** written by savyasachi.
+- **Typefaces:** [Mona Sans](https://github.com/github/mona-sans) by GitHub (SIL Open Font License 1.1) for the
+  interface; Bright Chalk by Misti's Fonts, used under licence, for the opening letter and the visitors' messages on
+  the arrival screen (`client/src/fonts/`, see `LICENSE.txt` there).
 - **Aircraft:** [Jet airplane](https://opengameart.org/content/jet-airplane) by weirdybeardyman (OpenGameArt),
   CC0, converted to glTF (`client/public/models/aircraft/`).
 - **Music:** "Christmas music, but you're in an empty mall", a mix supplied by the project team

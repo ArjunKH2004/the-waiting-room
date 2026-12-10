@@ -1,6 +1,6 @@
 // The opening: before the arrival screen, a short letter types itself out over a moving
 // Starry Night. Press any key (or tap) to begin; "skip" or Esc shows it all at once;
-// "come on in" fades it away to the arrival screen underneath (#intro).
+// "come on in" fades the letter away; the sky stays behind the arrival menu (#intro) until closeOpening().
 import { assetUrl } from '../api.js';
 
 const LETTER = [
@@ -54,6 +54,16 @@ function typewriterSound() {
   };
 }
 
+/** Into the lounge: the starry sky fades out and the 3D view starts drawing again. */
+export function closeOpening() {
+  document.body.classList.remove('opening-on', 'sky-menu');
+  const root = document.getElementById('opening');
+  if (!root) return;
+  root.classList.add('leaving');
+  root.querySelector('.op-sky')?.pause();
+  setTimeout(() => root.remove(), 1000);
+}
+
 /** Show the opening; resolves once the visitor has come in (or right away if it can't run). */
 export function runOpening() {
   const root = document.getElementById('opening');
@@ -73,7 +83,13 @@ export function runOpening() {
     // ---- the Waiting Room logo, borrowed from the arrival screen (ids renamed so its
     // clip paths still work while that screen is hidden)
     const logo = document.querySelector('#intro .logo');
-    if (logo) root.querySelector('.op-logo').innerHTML = logo.outerHTML.replace(/_intro\b/g, '_open');
+    if (logo) {
+      root.querySelector('.op-logo').innerHTML = logo.outerHTML.replace(/_intro\b/g, '_open');
+      root.querySelector('.op-brand').innerHTML = logo.outerHTML.replace(/_intro\b/g, '_brand'); // the same mark, small, top left
+    }
+    // Nothing of the lounge shows while the letter covers the screen, so its 3D view pauses
+    // until the visitor comes in (app.js checks this class each frame).
+    document.body.classList.add('opening-on');
 
     const letter = root.querySelector('.op-letter');
     const start = root.querySelector('.op-start');
@@ -89,6 +105,18 @@ export function runOpening() {
     const paras = LETTER.map((p) => (typeof p === 'string' ? { text: p } : p));
 
     const caret = el('span', 'op-caret'); caret.setAttribute('aria-hidden', 'true');
+    // Keep the line being typed in view: once it passes ~70% of the way down, glide the
+    // letter up so it sits nearer the middle again.
+    let glideUntil = 0;
+    function follow() {
+      const now = performance.now();
+      if (now < glideUntil) return;
+      const box = letter.getBoundingClientRect(), at = caret.getBoundingClientRect().bottom;
+      if (at < box.top + box.height * 0.7) return;
+      const smooth = !reduceMotion();
+      letter.scrollTo({ top: letter.scrollTop + at - (box.top + box.height * 0.55), behavior: smooth ? 'smooth' : 'auto' });
+      glideUntil = now + (smooth ? 600 : 0);
+    }
     function nextParagraph() {
       if (cur) { cur.classList.add('done'); snd.end(); }
       if (para >= paras.length) return finish();
@@ -97,7 +125,7 @@ export function runOpening() {
       cur.append(el('span', 'op-t'), caret);
       letter.append(cur);
       char = 0; hurry = false;
-      cur.scrollIntoView?.({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+      follow();
       timer = setTimeout(type, para === 0 ? 500 : 0);
     }
     function type() {
@@ -105,8 +133,9 @@ export function runOpening() {
       if (hurry) { cur.firstChild.textContent = t; char = t.length; }
       if (char < t.length) {
         const ch = t[char++];
-        cur.firstChild.textContent = t.slice(0, char);
+        cur.firstChild.firstChild ? cur.firstChild.firstChild.appendData(ch) : (cur.firstChild.textContent = ch);
         snd.key(ch);
+        follow();
         const prev = t[char - 2];
         // a little human rhythm: quick letters, a breath at commas, longer at full stops
         let wait = 28 + Math.random() * 30;
@@ -114,6 +143,7 @@ export function runOpening() {
         timer = setTimeout(type, wait);
         return;
       }
+      follow();
       para++;
       const pause = paras[para]?.cls === 'op-sign' ? 700 : /\?$/.test(t) ? 1500 : t.length < 20 ? 1100 : 850;
       timer = setTimeout(nextParagraph, hurry ? 250 : pause);
@@ -149,9 +179,13 @@ export function runOpening() {
       if (stage === 'gone') return;
       stage = 'gone';
       clearTimeout(timer);
-      root.classList.add('leaving');
+      // The letter fades; the sky stays on as the backdrop of the arrival menu (and the
+      // character editor) until the visitor walks into the lounge: see closeOpening().
+      root.classList.add('menu');
+      document.body.classList.add('sky-menu');
       off();
-      setTimeout(() => { root.remove(); snd.close(); }, 1000);
+      root.querySelectorAll('button').forEach((b) => { b.tabIndex = -1; });
+      setTimeout(() => snd.close(), 1000);
       resolve();
     }
 

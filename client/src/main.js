@@ -13,7 +13,8 @@ import { watchForUpdates } from './updater.js';
 import { setupKiosk, setupArchive, setupPeople, setupSound, setupLeanBean, openDialog } from './ui/panels.js';
 import { MUSIC, formatStamp } from '../../shared/music.js';
 import { DEFAULT_CLOCK } from '../../shared/timeline.js';
-import { runOpening } from './ui/opening.js';
+import { runOpening, closeOpening } from './ui/opening.js';
+import { fillIntroNotes } from './ui/introNotes.js';
 
 const $ = (id) => document.getElementById(id);
 const PROFILE_KEY = 'wr.profile';
@@ -50,7 +51,7 @@ async function boot() {
   app.bindNet();
   window.__waitingRoom = app; // handy for debugging in the console
 
-  api.boardMessages().then((d) => { app.board.setMessages(d.messages); app.lists.set(d); }).catch(() => app.board.setMessages([]));
+  api.boardMessages().then((d) => { app.board.setMessages(d.messages); app.lists.set(d); fillIntroNotes(d); }).catch(() => app.board.setMessages([]));
 
   let profile = loadProfile();
   const kiosk = setupKiosk({ getName: () => profile?.name || '' });
@@ -112,6 +113,7 @@ async function boot() {
   }
 
   async function enter() {
+    closeOpening(); // the starry sky gives way to the lounge
     audio.start();
     app.enter({ name: profile?.name || '', look: profile.look });
     if (net.status === 'connected') net.send({ t: 'profile', name: profile.name || '', look: profile.look });

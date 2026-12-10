@@ -38,7 +38,7 @@
   <section id="opening" class="opening" aria-labelledby="op-title">
     <video class="op-sky" muted loop playsinline preload="auto" aria-hidden="true"></video>
     <div class="op-veil" aria-hidden="true"></div>
-    <div class="op-brand" aria-hidden="true">The Waiting Room</div>
+    <div class="op-brand" aria-hidden="true"></div>
     <div class="op-start">
       <h1 id="op-title" class="op-logo" aria-label="The Waiting Room"></h1>
       <p class="op-whisper">there's a letter for you, before you come in.</p>
@@ -53,7 +53,7 @@
       no destinations. no deadlines. nothing to catch up with.
       maybe waiting feels a little different when you're not doing it alone.
       come on in. - savyasachi</p>
-    <button type="button" class="op-enter" hidden>come on in &rarr;</button>
+    <button type="button" class="op-enter" hidden>come on in</button>
     <button type="button" class="op-sound op-corner op-left" aria-pressed="true">typewriter sound: on</button>
     <button type="button" class="op-skip op-corner op-right">skip</button>
   </section>
@@ -156,6 +156,8 @@
 
   <!-- Arrival: title, then the character creator -->
   <section id="intro" class="screen">
+    <aside class="intro-notes in-left" aria-label="Messages left by visitors" hidden><div class="in-track"></div></aside>
+    <aside class="intro-notes in-right" aria-label="More messages left by visitors" hidden><div class="in-track"></div></aside>
     <div class="intro-card">
       <p class="eyebrow">Gate 0</p>
       <h1 class="logo-title"><svg class="logo" viewBox="0 0 997.2 438" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The Waiting Room">
@@ -469,7 +471,9 @@
         <dt>Characters</dt>
         <dd>Blocky voxel characters with pixel-art faces, hair and clothes, made and animated in code for this project.</dd>
         <dt>Sky</dt>
-        <dd>An AI-generated animated loop after Vincent van Gogh's <i>The Starry Night</i> (1889, public domain); shown in full at night and lightened through the day.</dd>
+        <dd>An AI-generated animated loop after Vincent van Gogh's <i>The Starry Night</i> (1889, public domain); behind the opening letter and the arrival screen, and in the lounge sky, shown in full at night and lightened through the day.</dd>
+        <dt>Opening letter</dt>
+        <dd>Written by savyasachi.</dd>
         <dt>Aircraft</dt>
         <dd><a href="https://opengameart.org/content/jet-airplane" target="_blank" rel="noopener">Jet airplane</a> by weirdybeardyman (OpenGameArt) - CC0 (public domain).</dd>
         <dt>Chess pieces</dt>
@@ -478,6 +482,8 @@
         <dd><a href="https://quaternius.com/packs/ultimatehomeinterior.html" target="_blank" rel="noopener">Ultimate Home Interior</a> by Quaternius - CC0 (public domain).</dd>
         <dt>Typeface</dt>
         <dd><a href="https://github.com/github/mona-sans" target="_blank" rel="noopener">Mona Sans</a> by GitHub - SIL Open Font License 1.1.</dd>
+        <dt>Letter typeface</dt>
+        <dd>Bright Chalk by Misti's Fonts, used under licence (the opening letter and the visitors' messages beside the arrival screen).</dd>
         <dt>Music</dt>
         <dd>"Christmas music, but you're in an empty mall": a seasonal mix supplied by the project team.</dd>
         <dt>Announcement chime</dt>
