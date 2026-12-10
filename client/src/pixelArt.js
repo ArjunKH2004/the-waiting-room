@@ -71,15 +71,17 @@ function drawEyes(P, style, expr, x, i, c) {
   // ∩ over four columns (x..x+3), centred on a dot eye's pixels (x+1..x+2)
   const capOver = (y, col = ink) => { P.px(x, y + 1, col); P.rect(x + 1, y, 2, 1, col); P.px(x + 3, y + 1, col); };
   const tear = () => { P.px(out, 10, TEAR); P.px(out, 11, shade(TEAR, 0.92)); };
+  // Inside glasses frames a happy eye is a small ^ that fits the lens (a bigger shape fills it in).
+  if (c.glasses && expr === 'happy' && style) { P.px(x, 8, ink); P.px(x + 1, 7, ink); P.px(x + 2, 8, ink); return; }
   switch (expr) {
     case 'happy':
       switch (style) {
         case 'ovals': P.px(x + 1, 6, ink); P.px(x, 7, ink); P.px(x + 2, 7, ink); P.px(x, 8, ink); P.px(x + 2, 8, ink); break; // a tall ∩
         case 'dots': capOver(7); break;
-        case 'round': P.rect(x, 6, 3, 2, white); P.rect(pc, 6, 2, 2, pupil); P.px(pc, 6, '#ffffff'); P.rect(x, 8, 3, 1, lid); break; // cheeks push up the lower lid
+        case 'round': P.rect(x, 7, 3, 1, ink); P.px(x, 8, ink); P.px(x + 2, 8, ink); break;              // a smiling ∩
         case 'sleepy': P.px(x, 8, ink); P.px(x + 1, 7, ink); P.px(x + 2, 8, ink); P.rect(x, 9, 3, 1, lid); break;
         case 'happy': P.px(x, 9, ink); P.px(x, 8, ink); P.px(x + 1, 7, ink); P.px(x + 2, 8, ink); P.px(x + 2, 9, ink); break; // the ^ gets bigger
-        case 'wide': P.rect(x, 6, 3, 3, white); P.rect(pc, 6, 2, 2, pupil); P.px(pc, 6, '#ffffff'); P.px(pc + 1, 7, '#ffffff'); break; // sparkly
+        case 'wide': P.rect(x, 6, 3, 1, ink); P.rect(x, 7, 1, 2, ink); P.rect(x + 2, 7, 1, 2, ink); break; // a big smiling ∩
         case 'lashes': capOver(7); P.px(i === 0 ? x - 1 : x + 4, 7, ink); break;
         case 'tired': capOver(7); P.rect(x, 9, 3, 1, bag); break;
       }
@@ -112,10 +114,10 @@ function drawEyes(P, style, expr, x, i, c) {
       switch (style) {
         case 'ovals': P.rect(x, 8, 3, 1, ink); P.px(x + 1, 9, ink); break;                           // closed ‿
         case 'dots': P.rect(x + 1, 8, 2, 1, ink); break;
-        case 'round': P.rect(x, 6, 3, 2, lid); P.rect(x, 8, 3, 1, ink); break;                      // the lid down over a big eye
+        case 'round': if (!c.glasses) P.rect(x, 6, 3, 2, lid); P.rect(x, 8, 3, 1, ink); break;      // the lid down over a big eye
         case 'sleepy': P.rect(x, 9, 3, 1, ink); P.rect(x, 8, 3, 1, lid); break;
         case 'happy': P.px(x, 8, ink); P.px(x + 1, 9, ink); P.px(x + 2, 8, ink); break;
-        case 'wide': P.rect(x, 6, 3, 3, lid); P.rect(x, 9, 3, 1, ink); break;
+        case 'wide': if (c.glasses) P.rect(x, 8, 3, 1, ink); else { P.rect(x, 6, 3, 3, lid); P.rect(x, 9, 3, 1, ink); } break;
         case 'lashes': P.rect(x, 8, 3, 1, ink); P.px(x, 9, ink); P.px(x + 2, 9, ink); break;      // lashes resting down
         case 'tired': P.rect(x, 8, 3, 1, ink); P.rect(x, 9, 3, 1, bag); break;
       }
@@ -156,6 +158,7 @@ const BROW_OWN = {             // styles whose mood needs its own shape
   thick: { sleeping: [[0, 5], [1, 5], [2, 5]] },
 };
 function drawBrows(P, style, expr, x, i, c) {
+  if (c.glasses) expr = 'neutral'; // under glasses frames the brows stay put (they'd poke out or sink into the lenses)
   const own = BROW_OWN[style]?.[expr];
   const shape = own || BROW_SHAPES[style];
   if (!shape) return;
@@ -227,7 +230,7 @@ export function drawPixelFace(look, seed = 7, expr = 'neutral') {
   const c = {
     skin, dark, ink, white, pupil,
     lid: shade(skin, dark ? 1.3 : 0.8), bag: shade(skin, dark ? 1.2 : 0.86),
-    fade: shade(skin, dark ? 1.4 : 0.7),
+    fade: shade(skin, dark ? 1.4 : 0.7), glasses: look.glasses === 'round' || look.glasses === 'square',
   };
   const mouthDark = dark ? '#2a1715' : '#5a2420';
   const eyes = [3, 10]; // left column of each eye

@@ -13,6 +13,7 @@ import { watchForUpdates } from './updater.js';
 import { setupKiosk, setupArchive, setupPeople, setupSound, setupLeanBean, openDialog } from './ui/panels.js';
 import { MUSIC, formatStamp } from '../../shared/music.js';
 import { DEFAULT_CLOCK } from '../../shared/timeline.js';
+import { runOpening } from './ui/opening.js';
 
 const $ = (id) => document.getElementById(id);
 const PROFILE_KEY = 'wr.profile';
@@ -211,6 +212,8 @@ function isPhone() {
   const small = Math.min(screen.width, screen.height) < 600;
   return small && matchMedia('(pointer: coarse)').matches;
 }
+
+runOpening(); // the letter, over everything; the arrival screen loads underneath meanwhile
 
 if (isPhone()) {
   $('intro').hidden = true;

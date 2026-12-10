@@ -430,3 +430,75 @@ body.ui-hidden #hud > #game-panel { visibility: visible; }
 .field select { display: block; width: 100%; margin-top: 0.3em; font: inherit; font-size: 15px; color: var(--ink);
   background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); border-radius: 8px; padding: 0.45em 0.6em; }
 .field select option { color: #16181b; }
+
+/* ------------------------------------------------------------------ opening letter */
+@font-face { font-family: "Courier Prime"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/courier-prime-latin.woff2") format("woff2"); }
+@font-face { font-family: "Courier Prime"; font-style: normal; font-weight: 700; font-display: swap; src: url("./fonts/courier-prime-bold-latin.woff2") format("woff2"); }
+@font-face { font-family: "Caveat"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("./fonts/caveat-latin.woff2") format("woff2"); }
+.opening {
+  --type: "Courier Prime", "Courier New", monospace;
+  --paper: #f6eedd;
+  position: fixed; inset: 0; z-index: 60; overflow: hidden; color: var(--paper);
+  background: #0b1430 center / cover no-repeat; /* the still sky is set from opening.js */
+  transition: opacity 0.95s ease, visibility 0.95s;
+}
+.opening.leaving { opacity: 0; visibility: hidden; pointer-events: none; }
+.op-sky { position: absolute; inset: -3%; width: 106%; height: 106%; object-fit: cover; opacity: 0; transition: opacity 2.4s ease;
+  filter: saturate(0.9); animation: op-drift 60s ease-in-out infinite alternate; }
+.opening.sky-on .op-sky { opacity: 1; }
+@keyframes op-drift { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.06) translate(-1.2%, 0.8%); } }
+/* night falls over the painting so the words stay easy to read; deeper once the letter starts */
+.op-veil { position: absolute; inset: 0; transition: background 1.6s ease;
+  background: radial-gradient(ellipse 70% 60% at 50% 48%, rgba(6, 10, 26, 0.5), rgba(4, 6, 16, 0.86)); }
+.opening.reading .op-veil { background: linear-gradient(90deg, rgba(4, 7, 20, 0.88) 0%, rgba(5, 8, 22, 0.8) 55%, rgba(5, 8, 22, 0.55) 100%); }
+.op-brand { position: absolute; top: 22px; left: 28px; font-family: var(--font); font-stretch: var(--font-width); font-weight: 600;
+  font-size: 12px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--accent); opacity: 0; transition: opacity 1.2s 0.6s; }
+.opening.reading .op-brand { opacity: 0.9; }
+
+/* stage one: the logo and an invitation */
+.op-start { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 24px;
+  transition: opacity 0.8s ease, transform 0.8s ease; }
+.opening.reading .op-start { opacity: 0; transform: translateY(-14px); pointer-events: none; }
+.op-logo { margin: 0 0 18px; width: min(520px, 82vw); }
+.op-logo svg { width: 100%; height: auto; filter: drop-shadow(0 6px 30px rgba(0, 0, 0, 0.55)); }
+.op-whisper { font-family: var(--type); font-size: clamp(15px, 1.6vw, 18px); margin: 6px 0 0; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8); }
+.op-press { font-family: var(--type); font-size: 13px; letter-spacing: 0.08em; color: rgba(246, 238, 221, 0.62); margin-top: 26px;
+  animation: op-breathe 2.6s ease-in-out infinite; }
+@keyframes op-breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+
+/* stage two: the letter */
+.op-letter { position: absolute; inset: 0; overflow-y: auto; padding: max(72px, 13vh) 28px 90px max(28px, 12vw);
+  font-family: var(--type); font-size: clamp(15px, 1.4vw, 18px); line-height: 1.7; scrollbar-width: none;
+  /* earlier lines drift up and fade out under the top edge (and the wordmark) */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 52px, #000 120px, #000 calc(100% - 50px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, transparent 52px, #000 120px, #000 calc(100% - 50px), transparent 100%); }
+.op-letter::-webkit-scrollbar { display: none; }
+.op-p { max-width: 33em; margin: 0 0 1.05em; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85); transition: opacity 1.2s ease; }
+.op-p.done { opacity: 0.56; }
+.op-p.op-last { font-weight: 700; margin-top: 1.6em; }
+.op-p.op-last.done { opacity: 1; }
+.op-p.op-sign { font-family: "Caveat", cursive; font-size: 1.75em; line-height: 1.2; color: var(--accent); opacity: 1; }
+.op-caret { display: inline-block; width: 0.55em; height: 1.05em; margin-left: 2px; vertical-align: -0.16em; background: var(--paper);
+  animation: op-blink 1s steps(1) infinite; }
+@keyframes op-blink { 50% { opacity: 0; } }
+
+/* corners and the way in */
+.opening .op-corner { position: absolute; bottom: 18px; background: none; border: 0; padding: 6px 10px; font-family: var(--type); font-size: 12px;
+  letter-spacing: 0.06em; color: rgba(246, 238, 221, 0.55); cursor: pointer; border-radius: 6px; }
+.opening .op-corner:hover, .opening .op-corner:focus-visible { color: var(--paper); background: rgba(255, 255, 255, 0.06); }
+.op-left { left: 18px; } .op-right { right: 18px; }
+.opening .op-enter { display: inline-block; margin: 1.4em 0 0; font-family: var(--type); font-size: 16px; font-weight: 700;
+  letter-spacing: 0.04em; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 999px; padding: 12px 24px;
+  cursor: pointer; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); opacity: 0; transform: translateY(8px); transition: opacity 0.9s ease, transform 0.9s ease; }
+.opening .op-enter.show { opacity: 1; transform: none; }
+.opening .op-enter:hover { background: #ffd34d; }
+.opening .op-enter:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+@media (max-width: 640px) {
+  .op-letter { padding: 64px 20px 110px;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 48px, #000 110px, #000 calc(100% - 90px), transparent calc(100% - 44px));
+    mask-image: linear-gradient(to bottom, transparent 0, transparent 48px, #000 110px, #000 calc(100% - 90px), transparent calc(100% - 44px)); }
+  .op-brand { left: 20px; top: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .op-sky, .op-press, .op-caret { animation: none; }
+}

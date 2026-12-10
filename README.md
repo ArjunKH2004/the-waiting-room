@@ -107,6 +107,11 @@ on 16x16 canvases (`client/src/pixelArt.js`) and shown with nearest-neighbour fi
 All animation (walking, sitting, gestures, holding a cup) is procedural. A look is a small object of option ids
 (`shared/avatar.js`); the server validates it against the same lists.
 
+**The opening.** Before the arrival screen, a short letter (signed savyasachi) types itself out over a moving
+Starry Night (the same painted sky video the lounge uses). Press any key or tap to begin; Enter or a tap finishes
+the line being typed, Esc or "skip" shows it all, and "come on in" fades to the arrival screen. The typewriter
+clicks are synthesised in the browser and can be turned off in the corner. Text: `client/src/ui/opening.js`.
+
 **Message boards.** Three split-flap boards on the back wall:
 
 - **Big centre board (live feed):** every new message appears the moment it is received and stays for 10 seconds;

@@ -34,6 +34,30 @@
 <body>
   <canvas id="scene" aria-label="The airport waiting lounge, in 3D"></canvas>
 
+  <!-- Opening: a letter typed out over a moving Starry Night (client/src/ui/opening.js) -->
+  <section id="opening" class="opening" aria-labelledby="op-title">
+    <video class="op-sky" muted loop playsinline preload="auto" aria-hidden="true"></video>
+    <div class="op-veil" aria-hidden="true"></div>
+    <div class="op-brand" aria-hidden="true">The Waiting Room</div>
+    <div class="op-start">
+      <h1 id="op-title" class="op-logo" aria-label="The Waiting Room"></h1>
+      <p class="op-whisper">there's a letter for you, before you come in.</p>
+      <p class="op-press">press any key to begin</p>
+    </div>
+    <article class="op-letter" aria-hidden="true"></article>
+    <p class="sr-only">hey. may i ask you something? have you ever felt like you've been waiting for life to move forward? i have.
+      i've been waiting for things. some for longer than i'd like to admit. some never really came to an end, some never got an answer, and some are still somewhere in between.
+      it's a strange feeling, carrying so many unfinished things with you. not quite moving on, not quite holding on. just waiting, and waiting, and waiting.
+      i suppose i wanted to make a little space for that feeling.
+      somewhere you don't have to be in a hurry. somewhere you can sit with your thoughts, meet a stranger, share a coffee, leave a few words behind, or simply watch the sky change.
+      no destinations. no deadlines. nothing to catch up with.
+      maybe waiting feels a little different when you're not doing it alone.
+      come on in. - savyasachi</p>
+    <button type="button" class="op-enter" hidden>come on in &rarr;</button>
+    <button type="button" class="op-sound op-corner op-left" aria-pressed="true">typewriter sound: on</button>
+    <button type="button" class="op-skip op-corner op-right">skip</button>
+  </section>
+
   <!-- Phones: the 3D lounge is desktop-only for now -->
   <section id="phone-gate" class="screen" hidden>
     <div class="intro-card">
