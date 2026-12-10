@@ -59,7 +59,10 @@ export function mountAvatarEditor({ canvas, root, initialLook = null, onChange =
   canvas.onpointerdown = (e) => { dragging = true; autoSpin = false; lastX = e.clientX; canvas.setPointerCapture(e.pointerId); };
   canvas.onpointermove = (e) => { if (dragging) { yaw += (e.clientX - lastX) * 0.012; lastX = e.clientX; } };
   canvas.onpointerup = canvas.onpointercancel = () => { dragging = false; };
-  let raf, last = performance.now();
+  let raf, last = performance.now(), moodT = 0;
+  // The preview shows off the expressions now and then: mostly as picked, then each mood briefly.
+  const MOODS = [['neutral', 3.5], ['happy', 1.4], ['sad', 1.4], ['tired', 1.4], ['sleeping', 1.4]];
+  const moodAt = (t) => { t %= MOODS.reduce((a, [, d]) => a + d, 0); for (const [m, d] of MOODS) { if (t < d) return m; t -= d; } return 'neutral'; };
   const loop = () => {
     raf = requestAnimationFrame(loop);
     const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -67,6 +70,7 @@ export function mountAvatarEditor({ canvas, root, initialLook = null, onChange =
     if (w && h && canvas.width !== Math.round(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
     if (autoSpin) yaw += dt * 0.25;
     av.root.rotation.y = yaw;
+    moodT += dt; av.faceOverride = moodAt(moodT);
     av.update(dt);
     cam.position.set(0, 1.0, 3.9); cam.lookAt(0, 0.8, 0);
     renderer.render(scene, cam);

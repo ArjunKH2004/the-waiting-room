@@ -69,8 +69,12 @@ export class BlockyBody {
     }
 
     // ---------- head
-    const faceCanvas = PA ? PA.face(seedBase + 9) : drawPixelFace(look, seedBase + 9);
-    const faceMat = mat({ map: tex(faceCanvas) });
+    // The face is painted again for each expression the first time it's needed (setExpression).
+    const paintFace = (ex) => (PA ? PA.face(seedBase + 9, ex) : drawPixelFace(look, seedBase + 9, ex));
+    const faceMat = mat({ map: tex(paintFace('neutral')) });
+    this.faceMat = faceMat; this.expression = 'neutral';
+    this.faceTex = { neutral: faceMat.map };
+    this.paintFace = (ex) => (this.faceTex[ex] ||= tex(paintFace(ex)));
     // a cowl or mask covers the whole head; otherwise it's skin (under the hair)
     const headPart = (v, seed) => (typeof v === 'string' ? solid(v, seed, 0.05) : mat({ map: tex(v) }));
     const headSkin = PA?.head ? null : solid(PA ? PA.hands : skin, seedBase + 10, 0.05); // presets: same skin as their hands
@@ -233,6 +237,13 @@ export class BlockyBody {
     this.head.getWorldPosition(v);
     this.group.worldToLocal(v);
     return v.y + this.headExtent;
+  }
+
+  /** Wear an expression: 'neutral', 'happy', 'sad', 'tired' or 'sleeping'. */
+  setExpression(ex) {
+    if (ex === this.expression) return;
+    this.expression = ex;
+    this.faceMat.map = this.paintFace(ex);
   }
 
   playEmote(e) {

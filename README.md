@@ -132,7 +132,13 @@ from who is sitting where; nothing extra is sent.
 
 **Dozing off.** Sit still for 45 seconds without pressing a key or moving the mouse (or leave the tab in the
 background) and your character dozes: the head nods, breathing slows, little "z"s float up, and the people
-boards say DOZING. Any key or mouse movement wakes you.
+boards say DOZING. Any key or mouse movement wakes you. From 30 seconds you look drowsy first (a tired face).
+
+**Expressions.** Every face can look happy, sad, tired or asleep, with its own version for each eye, brow
+and mouth style and for each preset character (client/src/pixelArt.js and presetArt.js). Emotes set the
+face: wave, nod, dance, jump and all the two-person emotes (handshake, high five, fist bump, hug) are happy;
+sigh is sad; shrug is tired. Drowsy is tired and dozing is asleep. The editor preview shows the moods now
+and then.
 
 **Weather.** The view from the window follows the weather where each visitor is: rain over the apron and drops
 running down the glass (with its sound), drizzle, fog, overcast skies, thunderstorms with lightning and thunder,

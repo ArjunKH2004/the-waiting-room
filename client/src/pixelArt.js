@@ -58,52 +58,188 @@ export function outfitColors(look) {
 // Layout: brows on row 5, eyes rows 6-9 (cols 3-5 and 10-12), mouth rows 11-13.
 export const FACE_ROWS = { brows: 5, eyes: 7, mouth: 12 };
 
-export function drawPixelFace(look, seed = 7) {
+/** The expressions a face can wear. 'neutral' is the face as picked in the editor. */
+export const EXPRESSIONS = ['neutral', 'happy', 'sad', 'tired', 'sleeping'];
+export const TEAR = '#9fd3f0';
+
+// Eyes. x is the left column of the eye (3 or 10); i is 0 for the eye on the left of the
+// texture, 1 for the other; c holds the colours. Each style has its own take on each mood.
+function drawEyes(P, style, expr, x, i, c) {
+  const { ink, white, pupil, lid, bag, skin } = c;
+  const inn = i === 0 ? x + 2 : x, out = i === 0 ? x : x + 2;   // nearest / furthest from the nose
+  const pc = i === 0 ? x + 1 : x;                              // pupil column (looks in a little)
+  // ∩ over four columns (x..x+3), centred on a dot eye's pixels (x+1..x+2)
+  const capOver = (y, col = ink) => { P.px(x, y + 1, col); P.rect(x + 1, y, 2, 1, col); P.px(x + 3, y + 1, col); };
+  const tear = () => { P.px(out, 10, TEAR); P.px(out, 11, shade(TEAR, 0.92)); };
+  switch (expr) {
+    case 'happy':
+      switch (style) {
+        case 'ovals': P.px(x + 1, 6, ink); P.px(x, 7, ink); P.px(x + 2, 7, ink); P.px(x, 8, ink); P.px(x + 2, 8, ink); break; // a tall ∩
+        case 'dots': capOver(7); break;
+        case 'round': P.rect(x, 6, 3, 2, white); P.rect(pc, 6, 2, 2, pupil); P.px(pc, 6, '#ffffff'); P.rect(x, 8, 3, 1, lid); break; // cheeks push up the lower lid
+        case 'sleepy': P.px(x, 8, ink); P.px(x + 1, 7, ink); P.px(x + 2, 8, ink); P.rect(x, 9, 3, 1, lid); break;
+        case 'happy': P.px(x, 9, ink); P.px(x, 8, ink); P.px(x + 1, 7, ink); P.px(x + 2, 8, ink); P.px(x + 2, 9, ink); break; // the ^ gets bigger
+        case 'wide': P.rect(x, 6, 3, 3, white); P.rect(pc, 6, 2, 2, pupil); P.px(pc, 6, '#ffffff'); P.px(pc + 1, 7, '#ffffff'); break; // sparkly
+        case 'lashes': capOver(7); P.px(i === 0 ? x - 1 : x + 4, 7, ink); break;
+        case 'tired': capOver(7); P.rect(x, 9, 3, 1, bag); break;
+      }
+      break;
+    case 'sad':
+      switch (style) {
+        case 'ovals': P.rect(x + 1, 7, 1, 3, ink); P.rect(x, 8, 3, 2, ink); if (!c.dark) P.px(pc, 8, '#ffffff'); P.px(out, 7, lid); tear(); break;
+        case 'dots': P.rect(x + 1, 8, 2, 2, ink); if (!c.dark) P.px(x + 1, 8, '#ffffff'); tear(); break; // lowered and glistening
+        case 'round': P.rect(x, 7, 3, 2, white); P.rect(pc, 8, 2, 1, pupil); P.rect(x, 6, 3, 1, lid); P.px(out, 7, lid); tear(); break;
+        case 'sleepy': P.px(inn, 8, ink); P.px(x + 1, 8, ink); P.px(out, 9, ink); P.px(inn, 9, lid); P.px(x + 1, 9, lid); tear(); break;
+        case 'happy': P.px(x, 7, ink); P.px(x + 1, 8, ink); P.px(x + 2, 7, ink); tear(); break; // a crying ∪
+        case 'wide': P.rect(x, 6, 3, 4, white); P.rect(pc, 8, 2, 2, pupil); P.px(pc, 8, '#ffffff'); P.px(out, 6, skin); P.rect(x, 9, 3, 1, TEAR); tear(); break; // welling up
+        case 'lashes': P.rect(x + 1, 8, 2, 2, ink); P.px(i === 0 ? x : x + 3, 9, ink); tear(); break;
+        case 'tired': P.rect(x + 1, 8, 2, 1, ink); P.rect(x, 9, 3, 1, bag); tear(); break;
+      }
+      break;
+    case 'tired':
+      switch (style) {
+        case 'ovals': P.rect(x, 7, 3, 1, lid); P.rect(x, 8, 3, 1, ink); P.px(x + 1, 9, ink); break;   // half-closed
+        case 'dots': P.rect(x, 7, 3, 1, lid); P.rect(x + 1, 8, 2, 1, ink); P.rect(x, 9, 3, 1, bag); break;
+        case 'round': P.rect(x, 7, 3, 1, ink); P.rect(x, 8, 3, 1, white); P.rect(pc, 8, 2, 1, pupil); P.rect(x, 9, 3, 1, bag); break;
+        case 'sleepy': P.rect(x, 8, 3, 1, ink); P.rect(x, 9, 3, 1, lid); P.rect(x, 10, 3, 1, bag); P.px(out, 9, ink); break;
+        case 'happy': P.rect(x, 8, 3, 1, ink); P.rect(x, 9, 3, 1, bag); break;
+        case 'wide': P.rect(x, 6, 3, 1, lid); P.rect(x, 7, 3, 1, ink); P.rect(x, 8, 3, 2, white); P.rect(pc, 8, 2, 2, pupil); P.rect(x, 10, 3, 1, bag); break;
+        case 'lashes': P.rect(x, 7, 3, 1, ink); P.rect(x + 1, 8, 2, 1, ink); P.px(i === 0 ? x - 1 : x + 3, 7, ink); break;
+        case 'tired': P.rect(x, 7, 3, 1, lid); P.rect(x + 1, 8, 2, 1, ink); P.rect(x, 9, 3, 1, bag); P.rect(x, 10, 3, 1, shade(bag, 1.04)); break;
+      }
+      break;
+    case 'sleeping':
+      switch (style) {
+        case 'ovals': P.rect(x, 8, 3, 1, ink); P.px(x + 1, 9, ink); break;                           // closed ‿
+        case 'dots': P.rect(x + 1, 8, 2, 1, ink); break;
+        case 'round': P.rect(x, 6, 3, 2, lid); P.rect(x, 8, 3, 1, ink); break;                      // the lid down over a big eye
+        case 'sleepy': P.rect(x, 9, 3, 1, ink); P.rect(x, 8, 3, 1, lid); break;
+        case 'happy': P.px(x, 8, ink); P.px(x + 1, 9, ink); P.px(x + 2, 8, ink); break;
+        case 'wide': P.rect(x, 6, 3, 3, lid); P.rect(x, 9, 3, 1, ink); break;
+        case 'lashes': P.rect(x, 8, 3, 1, ink); P.px(x, 9, ink); P.px(x + 2, 9, ink); break;      // lashes resting down
+        case 'tired': P.rect(x, 8, 3, 1, ink); P.rect(x, 9, 3, 1, bag); break;
+      }
+      break;
+    default:
+      switch (style) {
+        case 'ovals': P.rect(x + 1, 6, 1, 4, ink); P.rect(x, 7, 3, 2, ink); break;
+        case 'dots': P.rect(x + 1, 7, 2, 2, ink); break;
+        case 'round': P.rect(x, 6, 3, 3, white); P.rect(inn === x ? x : x + 1, 7, 2, 2, pupil); break;
+        case 'sleepy': P.rect(x, 8, 3, 1, ink); P.rect(x, 9, 3, 1, lid); break;
+        case 'happy': P.px(x, 8, ink); P.px(x + 1, 7, ink); P.px(x + 2, 8, ink); break;
+        case 'wide': P.rect(x, 6, 3, 4, white); P.rect(x + (i === 0 ? 1 : 0), 7, 2, 3, pupil); P.px(x + (i === 0 ? 1 : 0), 7, '#ffffff'); break;
+        case 'lashes': P.rect(x + 1, 7, 2, 2, ink); P.px(i === 0 ? x : x + 3, 6, ink); P.px(i === 0 ? x + 1 : x + 2, 6, ink); break;
+        case 'tired': P.rect(x + 1, 7, 2, 2, ink); P.rect(x, 9, 3, 1, lid); break;
+      }
+  }
+}
+
+// Brows: each style is a list of pixels [part, row, kind] where part is 0 outer, 1 middle,
+// 2 inner; a mood moves each part up or down (and a few styles have a mood of their own).
+const BROW_SHAPES = {
+  soft: [[0, 5, 'fade'], [1, 5], [2, 5]],
+  straight: [[0, 5], [1, 5], [2, 5]],
+  raised: [[0, 4], [1, 4], [2, 4]],
+  thick: [[0, 4], [1, 4], [2, 4], [0, 5], [1, 5], [2, 5]],
+  worried: [[0, 5], [1, 4], [2, 4], [2, 3]],
+};
+const BROW_MOVE = {            // row offsets for [outer, middle, inner]
+  neutral: [0, 0, 0],
+  happy: [0, -1, 0],           // arched up
+  sad: [0, 0, -1],             // inner ends lifted
+  tired: [1, 0, 0],            // outer ends droop
+  sleeping: [1, 1, 1],         // relaxed and low
+};
+const BROW_OWN = {             // styles whose mood needs its own shape
+  worried: { happy: [[0, 5], [1, 4], [2, 5]], sad: [[0, 5], [1, 4], [2, 3], [2, 2]], tired: [[0, 6], [1, 5], [2, 4]], sleeping: [[0, 6], [1, 6], [2, 5]] },
+  raised: { tired: [[0, 5], [1, 4], [2, 4]], sleeping: [[0, 5], [1, 5], [2, 5]] },
+  thick: { sleeping: [[0, 5], [1, 5], [2, 5]] },
+};
+function drawBrows(P, style, expr, x, i, c) {
+  const own = BROW_OWN[style]?.[expr];
+  const shape = own || BROW_SHAPES[style];
+  if (!shape) return;
+  const mv = own ? [0, 0, 0] : BROW_MOVE[expr] || BROW_MOVE.neutral;
+  const col = (part) => (i === 0 ? x + part : x + 2 - part);
+  for (const [part, row, kind] of shape) P.px(col(part), Math.max(2, row + mv[part]), kind === 'fade' ? c.fade : c.ink);
+}
+
+// Mouths, centred on columns 6-9.
+function drawMouth(P, style, expr, c) {
+  const { ink, white, dark } = c, tongue = '#d0656b';
+  const E = {
+    neutral: {
+      smile: () => { P.px(6, 11, ink); P.rect(7, 12, 2, 1, ink); P.px(9, 11, ink); },
+      soft: () => P.rect(7, 12, 2, 1, ink),
+      flat: () => P.rect(6, 12, 4, 1, ink),
+      open: () => { P.rect(6, 11, 4, 2, dark); P.rect(7, 12, 2, 1, tongue); },
+      o: () => P.rect(7, 11, 2, 2, dark),
+      smirk: () => { P.rect(7, 12, 2, 1, ink); P.px(9, 11, ink); },
+      grin: () => { P.rect(6, 11, 4, 2, white); P.rect(6, 13, 4, 1, ink); P.px(5, 11, ink); P.px(10, 11, ink); },
+    },
+    happy: {
+      smile: () => { P.px(5, 11, ink); P.rect(6, 11, 4, 1, dark); P.px(10, 11, ink); P.rect(6, 12, 4, 1, ink); },  // a wide D
+      soft: () => { P.px(6, 11, ink); P.rect(7, 12, 2, 1, ink); P.px(9, 11, ink); },
+      flat: () => { P.rect(6, 12, 4, 1, ink); P.px(5, 11, ink); P.px(10, 11, ink); },
+      open: () => { P.rect(5, 11, 6, 1, dark); P.rect(6, 11, 4, 1, white); P.rect(5, 12, 6, 1, dark); P.rect(7, 12, 2, 1, tongue); P.rect(6, 13, 4, 1, dark); }, // laughing
+      o: () => { P.rect(6, 11, 4, 1, dark); P.rect(7, 12, 2, 1, dark); },
+      smirk: () => { P.rect(6, 12, 3, 1, ink); P.px(9, 11, ink); P.px(10, 10, ink); },
+      grin: () => { P.rect(5, 11, 6, 2, white); P.px(7, 12, shade(white, 0.85)); P.px(8, 12, shade(white, 0.85)); P.rect(5, 13, 6, 1, ink); P.px(4, 11, ink); P.px(11, 11, ink); P.px(4, 10, ink); P.px(11, 10, ink); },
+    },
+    sad: {
+      smile: () => { P.px(6, 12, ink); P.rect(7, 11, 2, 1, ink); P.px(9, 12, ink); },     // turned upside down
+      soft: () => { P.rect(7, 12, 2, 1, ink); P.px(6, 13, ink); P.px(9, 13, ink); },
+      flat: () => { for (let k = 0; k < 6; k++) P.px(5 + k, k % 2 ? 12 : 13, ink); },     // a wobbly line
+      open: () => { P.rect(7, 11, 2, 1, dark); P.rect(6, 12, 4, 1, dark); P.rect(5, 13, 6, 1, dark); P.rect(7, 13, 2, 1, tongue); }, // a wail
+      o: () => { P.rect(7, 12, 2, 2, dark); P.px(6, 13, ink); P.px(9, 13, ink); },
+      smirk: () => { P.rect(6, 12, 3, 1, ink); P.px(9, 13, ink); },
+      grin: () => { P.rect(6, 11, 4, 2, white); P.px(7, 11, ink); P.px(8, 12, ink); P.rect(6, 13, 4, 1, ink); P.px(5, 13, ink); P.px(10, 13, ink); }, // a grimace
+    },
+    tired: {
+      smile: () => P.rect(7, 12, 3, 1, ink),
+      soft: () => P.rect(7, 13, 2, 1, ink),
+      flat: () => { P.rect(6, 12, 3, 1, ink); P.px(9, 13, ink); },
+      open: () => { P.rect(7, 11, 2, 3, dark); P.px(6, 12, dark); P.px(9, 12, dark); P.px(7, 13, tongue); }, // a yawn
+      o: () => P.rect(7, 11, 2, 3, dark),
+      smirk: () => { P.rect(7, 12, 2, 1, ink); P.px(9, 12, ink); },
+      grin: () => { P.rect(6, 12, 4, 1, white); P.rect(6, 13, 4, 1, ink); P.px(5, 12, ink); P.px(10, 12, ink); },
+    },
+    sleeping: {
+      smile: () => { P.px(6, 12, ink); P.px(7, 13, ink); P.px(8, 13, ink); P.px(9, 12, ink); },  // a small content smile
+      soft: () => P.rect(7, 12, 2, 1, dark),
+      flat: () => P.rect(7, 12, 3, 1, ink),
+      open: () => { P.rect(6, 11, 3, 2, dark); P.px(8, 13, TEAR); P.px(8, 14, shade(TEAR, 0.9)); }, // mouth open, a little drool
+      o: () => P.rect(7, 12, 2, 2, dark),
+      smirk: () => { P.rect(7, 12, 2, 1, ink); P.px(9, 12, ink); },
+      grin: () => { P.rect(6, 12, 4, 1, ink); P.px(5, 11, ink); P.px(10, 11, ink); },
+    },
+  };
+  (E[expr] || E.neutral)[style]?.();
+}
+
+export function drawPixelFace(look, seed = 7, expr = 'neutral') {
   const P = pix(N, N, seed);
   const skin = skinHex(look);
   P.fill(skin, 0.05);
   const dark = lum(skin) < 0.33;
   const ink = dark ? '#f3efe6' : '#2a211c';
   const white = '#fbfaf5', pupil = '#1c1714';
+  const c = {
+    skin, dark, ink, white, pupil,
+    lid: shade(skin, dark ? 1.3 : 0.8), bag: shade(skin, dark ? 1.2 : 0.86),
+    fade: shade(skin, dark ? 1.4 : 0.7),
+  };
+  const mouthDark = dark ? '#2a1715' : '#5a2420';
   const eyes = [3, 10]; // left column of each eye
   const ex = look.extras || [];
+  const blush = dark ? '#c4646e' : '#e88a90';
 
-  if (ex.includes('blush')) { for (const x of [2, 12]) P.rect(x, 10, 2, 1, dark ? '#c4646e' : '#e88a90'); }
-  if (ex.includes('freckles')) { const c = dark ? '#d9b08c' : '#a5694a'; for (const [x, y] of [[3, 10], [5, 11], [4, 10], [11, 10], [12, 11], [10, 11]]) P.px(x, y, c); }
+  if (ex.includes('blush') || expr === 'happy') { for (const x of [2, 12]) P.rect(x, 10, 2, 1, blush); }
+  if (ex.includes('freckles')) { const fc = dark ? '#d9b08c' : '#a5694a'; for (const [x, y] of [[3, 10], [5, 11], [4, 10], [11, 10], [12, 11], [10, 11]]) P.px(x, y, fc); }
 
-  for (const [i, x] of eyes.entries()) {
-    const inner = i === 0 ? x + 2 : x; // column nearest the nose
-    switch (look.eyes) {
-      case 'ovals': P.rect(x + 1, 6, 1, 4, dark ? white : ink); P.rect(x, 7, 3, 2, dark ? white : ink); break;
-      case 'dots': P.rect(x + 1, 7, 2, 2, ink); break;
-      case 'round': P.rect(x, 6, 3, 3, white); P.rect(inner === x ? x : x + 1, 7, 2, 2, pupil); break;
-      case 'sleepy': P.rect(x, 8, 3, 1, ink); P.rect(x, 9, 3, 1, shade(skin, dark ? 1.3 : 0.8)); break;
-      case 'happy': P.px(x, 8, ink); P.px(x + 1, 7, ink); P.px(x + 2, 8, ink); break;
-      case 'wide': P.rect(x, 6, 3, 4, white); P.rect(x + (i === 0 ? 1 : 0), 7, 2, 3, pupil); P.px(x + (i === 0 ? 1 : 0), 7, '#ffffff'); break;
-      case 'lashes': P.rect(x + 1, 7, 2, 2, ink); P.px(i === 0 ? x : x + 3, 6, ink); P.px(i === 0 ? x + 1 : x + 2, 6, ink); break;
-      case 'tired': P.rect(x + 1, 7, 2, 2, ink); P.rect(x, 9, 3, 1, shade(skin, dark ? 1.25 : 0.82)); break;
-    }
-  }
-  for (const [i, x] of eyes.entries()) {
-    const out = i === 0 ? x : x + 2, inn = i === 0 ? x + 2 : x;
-    switch (look.brows) {
-      case 'soft': P.rect(x, 5, 3, 1, ink); P.px(out, 5, shade(skin, dark ? 1.4 : 0.7)); break;
-      case 'straight': P.rect(x, 5, 3, 1, ink); break;
-      case 'raised': P.rect(x, 4, 3, 1, ink); break;
-      case 'thick': P.rect(x, 4, 3, 2, ink); break;
-      case 'worried': P.px(out, 5, ink); P.px(x + 1, 4, ink); P.px(inn, 4, ink); P.px(inn, 3, ink); break;
-    }
-  }
-  const mouthDark = dark ? '#2a1715' : '#5a2420';
-  switch (look.mouth) {
-    case 'smile': P.px(6, 11, ink); P.rect(7, 12, 2, 1, ink); P.px(9, 11, ink); break;
-    case 'soft': P.rect(7, 12, 2, 1, ink); break;
-    case 'flat': P.rect(6, 12, 4, 1, ink); break;
-    case 'open': P.rect(6, 11, 4, 2, mouthDark); P.rect(7, 12, 2, 1, '#d0656b'); break;
-    case 'o': P.rect(7, 11, 2, 2, mouthDark); break;
-    case 'smirk': P.rect(7, 12, 2, 1, ink); P.px(9, 11, ink); break;
-    case 'grin': P.rect(6, 11, 4, 2, white); P.rect(6, 13, 4, 1, ink); P.px(5, 11, ink); P.px(10, 11, ink); break;
-  }
+  for (const [i, x] of eyes.entries()) drawEyes(P, look.eyes, expr, x, i, c);
+  for (const [i, x] of eyes.entries()) drawBrows(P, look.brows, expr, x, i, c);
+  drawMouth(P, look.mouth, expr, { ink, white, dark: mouthDark });
   if (ex.includes('moustache')) { const hc = hairHex(look); P.rect(5, 10, 6, 1, hc); P.px(4, 11, hc); P.px(11, 11, hc); }
   // glasses
   const fr = accessoryHex(look, 'glasses') || (look.glasses === 'sunglasses' ? '#15171a' : '#2a2420');

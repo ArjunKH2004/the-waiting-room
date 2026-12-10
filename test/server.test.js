@@ -385,7 +385,7 @@ describe('multiplayer', () => {
     await until(() => A.inbox.find((m) => m.t === 'noteResult' && !m.ok && /minute/.test(m.text)));
   });
 
-  test('dozing off: only in a seat; everyone sees it; standing up wakes you', async (t) => {
+  test('dozing off: drowsy then asleep, only in a seat; everyone sees it; standing up wakes you', async (t) => {
     const s = await start({ SQLITE_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite') });
     t.after(() => s.app.close());
     const A = await connect(s, token(), 'Ann'); const wa = await until(() => A.inbox.find((m) => m.t === 'welcome'));
@@ -394,8 +394,13 @@ describe('multiplayer', () => {
     await new Promise((r) => setTimeout(r, 150));
     assert.ok(!B.inbox.some((m) => m.t === 'doze'));
     await sitAt(A, sofa, wa.id);
+    A.ws.send(JSON.stringify({ t: 'doze', on: 'drowsy' })); // drowsy first (a tired face)
+    const d = await until(() => B.inbox.find((m) => m.t === 'doze'));
+    assert.equal(d.on, 'drowsy');
+    const W = await connect(s, token(), 'Wes'); const ww = await until(() => W.inbox.find((m) => m.t === 'welcome'));
+    assert.equal(ww.players.find((p) => p.id === wa.id).doze, 'drowsy');
     A.ws.send(JSON.stringify({ t: 'doze', on: true }));
-    const z = await until(() => B.inbox.find((m) => m.t === 'doze'));
+    const z = await until(() => B.inbox.find((m) => m.t === 'doze' && m.on === true));
     assert.equal(z.id, wa.id); assert.equal(z.on, true);
     const C = await connect(s, token(), 'Cat'); const wc = await until(() => C.inbox.find((m) => m.t === 'welcome'));
     assert.equal(wc.players.find((p) => p.id === wa.id).doze, true);

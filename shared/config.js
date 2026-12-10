@@ -136,8 +136,12 @@ export const NOTE = { max: 140, days: 30, reportsToHide: 2 };
 /** Seats a note can be tucked into (not the piano bench or the game chairs). */
 export const noteSeat = (s) => !!s && !s.game && !s.piano;
 
-// Sitting still in a seat this long (seconds, no keys or mouse), you doze off.
+// Sitting still in a seat this long (seconds, no keys or mouse), you doze off. A while
+// before that you get drowsy (a tired face). Doze state: false, 'drowsy' or true (asleep).
 export const DOZE_AFTER = 45;
+export const DROWSY_AFTER = 30;
+/** The doze state in a message: true (asleep), 'drowsy', or false. */
+export const dozeState = (v) => (v === 'drowsy' ? 'drowsy' : !!v);
 /** Seats you can doze off in. */
 export const dozeSeat = (s) => !!s && !s.game && !s.piano;
 

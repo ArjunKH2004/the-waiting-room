@@ -3,7 +3,7 @@
 // All lounges share the same clock, so the day-night cycle, aircraft and
 // boards are identical everywhere.
 
-import { LIMITS, ROOM, SEATS, POINTS, EMOTES, PIANO, COOP, COOP_RANGE, NOTE, noteSeat, dozeSeat, clampWalk } from '../shared/config.js';
+import { LIMITS, ROOM, SEATS, POINTS, EMOTES, PIANO, COOP, COOP_RANGE, NOTE, noteSeat, dozeSeat, dozeState, clampWalk } from '../shared/config.js';
 import { cleanText, holdReason } from './messages.js';
 import { RateLimiter } from './ratelimit.js';
 import { validateLook } from '../shared/avatar.js';
@@ -100,7 +100,7 @@ export class World {
   broadcastAll(msg) { for (const l of this.lounges) l.send(msg); }
 
   publicPlayer(p) {
-    return { id: p.id, name: p.name, since: p.since, look: p.look, x: p.x, z: p.z, ry: p.ry, a: p.anim, seat: p.seat, cup: p.cup, away: !p.connected, doze: !!p.doze };
+    return { id: p.id, name: p.name, since: p.since, look: p.look, x: p.x, z: p.z, ry: p.ry, a: p.anim, seat: p.seat, cup: p.cup, away: !p.connected, doze: p.doze || false };
   }
 
   // -------------------------------------------------- connection lifecycle
@@ -318,11 +318,11 @@ export class World {
   }
 
   // ---------------------------------------------- dozing off
-  /** Sitting still for a while (or the tab in the background), a seated visitor dozes off. */
+  /** Sitting still for a while (or the tab in the background), a seated visitor gets drowsy, then dozes off. */
   onDoze(p, { on }) {
-    const doze = !!on;
+    const doze = dozeState(on);
     if (doze && !dozeSeat(SEATS[p.seat])) return;
-    if (doze === !!p.doze) return;
+    if (doze === (p.doze || false)) return;
     if (this.emoteLimiter.take(p.visitorHash)) return;
     p.doze = doze;
     p.lounge.send({ t: 'doze', id: p.id, on: doze });

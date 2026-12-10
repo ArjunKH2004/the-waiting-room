@@ -10,6 +10,13 @@ const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x8a5a3c, roughness: 0
 const cupGeo = new THREE.BoxGeometry(0.08, 0.11, 0.08);
 const sleeveGeo = new THREE.BoxGeometry(0.085, 0.04, 0.085);
 
+// The face each emote wears (see pixelArt.js EXPRESSIONS); two-person emotes are all happy.
+const EMOTE_FACE = {
+  wave: 'happy', nod: 'happy', dance: 'happy', jump: 'happy',
+  shrug: 'tired', sigh: 'sad',
+  handshake: 'happy', highfive: 'happy', fistbump: 'happy', hug: 'happy',
+};
+
 function textSprite(text, { size = 34, bg = 'rgba(20,22,25,0.72)', fg = '#f1ece2', maxW = 420, scale = 0.0042 } = {}) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
@@ -167,12 +174,26 @@ export class Avatar {
     }
   }
 
-  /** Asleep in the seat (true) or awake. */
-  setDoze(on) { this.dozing = !!on; if (!on) this.zT = 0; }
+  /** Asleep in the seat (true), drowsy ('drowsy': a tired face) or awake. */
+  setDoze(on) { this.dozing = on === true; this.drowsy = on === 'drowsy'; if (!this.dozing) this.zT = 0; }
+
+  /**
+   * Which face to wear now: asleep while dozing; during an emote (or a two-person one) the
+   * face that goes with it, held a moment after it ends; drowsy, a tired face; else neutral.
+   */
+  updateFace(dt) {
+    const b = this.body, kind = b.emote ? b.emote.replace(/^co:/, '') : b.jumping ? 'jump' : null;
+    const now = kind && EMOTE_FACE[kind];
+    if (now) this.faceHold = { ex: now, t: 1.2 };
+    else if (this.faceHold && (this.faceHold.t -= dt) <= 0) this.faceHold = null;
+    const ex = this.faceOverride || (this.dozing ? 'sleeping' : this.faceHold ? this.faceHold.ex : this.drowsy ? 'tired' : 'neutral');
+    b.setExpression?.(ex);
+  }
 
   update(dt, state = {}) {
     if (this.dozing || this.zs?.length) this.updateZs(dt, state.sitting);
     state = this.dozing ? { ...state, doze: true, wiggle: false } : state;
+    this.updateFace(dt);
     const sighT = this.body.emote === 'sigh' ? this.body.emoteT : -1;
     this.body.update(dt, state);
     if (sighT >= 0 && sighT < BREATH_AT && this.body.emoteT >= BREATH_AT) this.breathe();

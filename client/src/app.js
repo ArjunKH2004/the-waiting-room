@@ -19,7 +19,7 @@ import { createCleaner } from './cleaner.js';
 import { buildGroundCrew } from './scene/groundCrew.js';
 import { MUSIC, musicPosition, trackAt } from '../../shared/music.js';
 import { api } from './api.js';
-import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES, TV, COOP, COOP_RANGE, DOZE_AFTER, clampWalk, inCorridor, noteSeat, dozeSeat, seatNeighbours } from '../../shared/config.js';
+import { ROOM, SEATS, POINTS, PIANO, GAME_TABLES, TV, COOP, COOP_RANGE, DOZE_AFTER, DROWSY_AFTER, dozeState, clampWalk, inCorridor, noteSeat, dozeSeat, seatNeighbours } from '../../shared/config.js';
 import { createCoopUi } from './ui/coop.js';
 import { createNotesUi } from './ui/notes.js';
 import { buildWeather } from './scene/weather.js';
@@ -490,7 +490,7 @@ export class App {
       }
       this.hadWelcome = true;
       if (Array.isArray(m.notes)) { this.seatNotes = new Map(m.notes.map((n) => [n.seat, n])); this.refreshNotes(); }
-      if (this.self) { this.self.doze = !!m.self.doze; this.self.avatar.setDoze(this.self.doze); }
+      if (this.self) { this.self.doze = dozeState(m.self.doze); this.self.avatar.setDoze(this.self.doze); }
       this.music = m.music ? { base: m.music.base, startedAt: m.music.startedAt, paused: m.music.paused } : null;
       this.selfSince = m.self.since;
       if (m.visits) { this.visits = m.visits; this.people.setHistory(m.visits); }
@@ -618,9 +618,9 @@ export class App {
     });
     on('coop', (m) => this.startCoop(m));
     on('doze', (m) => {
-      if (m.id === this.selfId) { if (this.self) { this.self.doze = !!m.on; this.self.avatar.setDoze(m.on); } return; }
+      if (m.id === this.selfId) { if (this.self) { this.self.doze = dozeState(m.on); this.self.avatar.setDoze(this.self.doze); } return; }
       const p = this.players.get(m.id); if (!p) return;
-      p.doze = !!m.on; p.avatar.setDoze(m.on);
+      p.doze = dozeState(m.on); p.avatar.setDoze(p.doze);
     });
     on('seatNote', (m) => {
       if (m.note) this.seatNotes.set(m.seat, m.note); else this.seatNotes.delete(m.seat);
@@ -678,7 +678,7 @@ export class App {
     if (this.peopleT > 0) return;
     this.peopleT = 1;
     const fmt = (ms) => (ms ? this.timeFmt.format(new Date(ms)) : '');
-    const status = (p, seated, cup, moving, away) => (away ? 'AWAY' : p?.doze && seated ? 'DOZING' : seated ? 'SEATED' : cup ? 'WITH COFFEE' : moving ? 'WALKING' : 'WAITING');
+    const status = (p, seated, cup, moving, away) => (away ? 'AWAY' : p?.doze === true && seated ? 'DOZING' : seated ? 'SEATED' : cup ? 'WITH COFFEE' : moving ? 'WALKING' : 'WAITING');
     const list = [];
     if (this.self && this.mode === 'lounge') list.push({ name: this.selfName, arrived: fmt(this.selfSince), self: true, status: status(this.self, this.self.seat != null, this.self.cup, this.self.speed > 0.3, false), since: this.selfSince || 0 });
     for (const p of this.players.values()) list.push({ name: p.name, arrived: fmt(p.since), status: status(p, p.seat != null, p.avatar.cup.visible, p.speed > 0.5, p.away), since: p.since || 0 });
@@ -705,7 +705,7 @@ export class App {
     if (p.seat != null) this.seatsTaken.set(p.seat, p.id);
     r.avatar.setCup(p.cup);
     if (p.look) r.avatar.setLook(p.look);
-    r.doze = !!p.doze; r.avatar.setDoze(r.doze);
+    r.doze = dozeState(p.doze); r.avatar.setDoze(r.doze);
   }
   removePlayer(id) {
     const r = this.players.get(id); if (!r) return;
@@ -858,8 +858,9 @@ export class App {
     if (!s || this.mode !== 'lounge' || this.net.status !== 'connected') return;
     const seat = s.seat != null ? SEATS[s.seat] : null;
     const idle = (performance.now() - this.lastActive) / 1000;
-    const want = !!(seat && dozeSeat(seat) && !this.notesUi.open && (document.hidden || idle > DOZE_AFTER));
-    if (want === !!s.doze) return;
+    const can = !!(seat && dozeSeat(seat) && !this.notesUi.open);
+    const want = !can ? false : document.hidden || idle > DOZE_AFTER ? true : idle > DROWSY_AFTER ? 'drowsy' : false;
+    if (want === (s.doze || false)) return;
     s.doze = want; s.avatar.setDoze(want);
     this.net.send({ t: 'doze', on: want });
   }
