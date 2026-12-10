@@ -22,11 +22,13 @@ const SOUND_KEY = 'wr.letterSound';
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ------------------------------------------------------------------ typewriter sound
-// Tiny synthesised key clicks (no audio files): a short filtered noise tap per letter, a
-// softer thump for spaces, and a low knock when a paragraph ends.
+// ------------------------------------------------------------------ sound
+// All synthesised (no audio files): a short filtered noise tap per letter, a softer thump for
+// spaces, a low knock when a paragraph ends, and two ambient swells for the changes of scene:
+// night air and a low open chord as the letter begins, and air, a warm chord and three soft
+// bells as the letter gives way to the arrival screen.
 function typewriterSound() {
-  let ctx = null, noise = null;
+  let ctx = null, noise = null, air = null, space = null;
   let on = true; try { on = localStorage.getItem(SOUND_KEY) !== 'off'; } catch {}
   const ensure = () => {
     if (ctx) return ctx;
@@ -34,7 +36,41 @@ function typewriterSound() {
     ctx = new AC();
     noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.05), ctx.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+    air = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const a = air.getChannelData(0); let last = 0;
+    for (let i = 0; i < a.length; i++) { last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04; a[i] = last * 3.5; } // soft brown noise
+    // a little room: a filtered echo the swells pass through
+    const delay = ctx.createDelay(1), fb = ctx.createGain(), damp = ctx.createBiquadFilter(), wet = ctx.createGain();
+    delay.delayTime.value = 0.31; fb.gain.value = 0.42; damp.type = 'lowpass'; damp.frequency.value = 2200; wet.gain.value = 0.55;
+    space = ctx.createGain();
+    space.connect(ctx.destination); space.connect(delay); delay.connect(damp).connect(fb).connect(delay); damp.connect(wet).connect(ctx.destination);
     return ctx;
+  };
+  const live = () => { if (!on || !ensure()) return false; if (ctx.state === 'suspended') ctx.resume(); return true; };
+  // a breath of wind: noise through a band that opens and closes
+  const wind = (t, dur, peak, lo, hi) => {
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = air; src.loop = true; f.type = 'bandpass'; f.Q.value = 0.7;
+    f.frequency.setValueAtTime(lo, t); f.frequency.exponentialRampToValueAtTime(hi, t + dur * 0.45); f.frequency.exponentialRampToValueAtTime(lo, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + dur * 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(space); src.start(t); src.stop(t + dur + 0.05);
+  };
+  // a soft chord that swells and fades (two slightly detuned sines per note)
+  const pad = (t, freqs, dur, peak) => {
+    for (const fr of freqs) for (const det of [-4, 4]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = fr; o.detune.value = det;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + dur * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(space); o.start(t); o.stop(t + dur + 0.05);
+    }
+  };
+  const bell = (t, fr, peak) => {
+    for (const [mul, k] of [[1, 1], [2.76, 0.25], [5.4, 0.08]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = fr * mul;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak * k, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6 / mul);
+      o.connect(g).connect(space); o.start(t); o.stop(t + 2.7);
+    }
   };
   const tap = (freq, gain, len = 0.03) => {
     if (!on || !ensure()) return;
@@ -50,6 +86,12 @@ function typewriterSound() {
     wake() { if (on) ensure(); if (ctx?.state === 'suspended') ctx.resume(); },
     key(ch) { if (ch === ' ') tap(700, 0.05, 0.025); else tap(1900 + Math.random() * 1400, 0.07 + Math.random() * 0.04); },
     end() { tap(240, 0.12, 0.09); },
+    toLetter() { if (!live()) return; const t = ctx.currentTime; wind(t, 4.2, 0.09, 260, 900); pad(t + 0.2, [110, 164.8, 220], 5, 0.02); },
+    toMenu() {
+      if (!live()) return; const t = ctx.currentTime;
+      wind(t, 3.6, 0.07, 300, 1100); pad(t + 0.6, [130.8, 196, 261.6, 329.6], 5.5, 0.016);
+      [659.3, 523.3, 392].forEach((fr, i) => bell(t + 1.0 + i * 0.42, fr, 0.05));
+    },
     close() { ctx?.close?.(); },
   };
 }
@@ -98,7 +140,7 @@ export function runOpening() {
     const soundBtn = root.querySelector('.op-sound');
     const touch = matchMedia('(pointer: coarse)').matches;
     root.querySelector('.op-press').textContent = touch ? 'tap anywhere to begin' : 'press any key to begin';
-    const soundLabel = () => { soundBtn.textContent = snd.on ? 'typewriter sound: on' : 'typewriter sound: off'; soundBtn.setAttribute('aria-pressed', String(snd.on)); };
+    const soundLabel = () => { soundBtn.textContent = snd.on ? 'sound: on' : 'sound: off'; soundBtn.setAttribute('aria-pressed', String(snd.on)); };
     soundLabel();
 
     let stage = 'start', timer = 0, para = 0, char = 0, cur = null, hurry = false;
@@ -162,31 +204,49 @@ export function runOpening() {
       try { localStorage.setItem('wr.letterRead', '1'); } catch {}
     }
     function skip() {
-      if (stage === 'start') begin();
+      if (stage === 'start') begin(true);
       clearTimeout(timer);
       letter.replaceChildren(...paras.map((p) => el('p', 'op-p done' + (p.cls ? ' ' + p.cls : ''), p.text)));
       finish(true); // skipped: straight to the end
     }
-    function begin() {
+    // A change of scene: fade to black, swap what is behind it, then lift the black.
+    function throughBlack(swap) {
+      const black = el('div', 'op-black'); black.setAttribute('aria-hidden', 'true');
+      document.body.append(black);
+      requestAnimationFrame(() => requestAnimationFrame(() => black.classList.add('on')));
+      setTimeout(() => {
+        swap();
+        black.classList.remove('on');
+        setTimeout(() => black.remove(), 1600);
+      }, reduceMotion() ? 0 : 1100);
+    }
+    function begin(instant = false) {
       if (stage !== 'start') return;
       stage = 'letter';
       snd.wake();
-      root.classList.add('reading');
-      start.setAttribute('aria-hidden', 'true');
-      timer = setTimeout(nextParagraph, 900);
+      snd.toLetter();
+      const toLetter = () => { root.classList.add('reading'); start.setAttribute('aria-hidden', 'true'); };
+      if (instant) { toLetter(); return; } // "skip" from the start screen: straight to the whole letter
+      // through black to the letter; the typing starts once the black has lifted
+      throughBlack(() => { toLetter(); if (stage === 'letter' && !cur) timer = setTimeout(nextParagraph, 1400); });
     }
     function comeIn() {
       if (stage === 'gone') return;
       stage = 'gone';
       clearTimeout(timer);
-      // The letter fades; the sky stays on as the backdrop of the arrival menu (and the
-      // character editor) until the visitor walks into the lounge: see closeOpening().
-      root.classList.add('menu');
-      document.body.classList.add('sky-menu');
       off();
-      root.querySelectorAll('button').forEach((b) => { b.tabIndex = -1; });
-      setTimeout(() => snd.close(), 1000);
-      resolve();
+      snd.toMenu();
+      // Fade to black; behind it the letter goes and the arrival menu takes its place, then
+      // the black lifts on the starry sky and the menu fades in. The sky stays on as the
+      // backdrop of the menu (and the character editor) until closeOpening().
+      throughBlack(() => {
+        root.classList.add('menu');
+        document.body.classList.add('sky-menu', 'menu-in');
+        root.querySelectorAll('button').forEach((b) => { b.tabIndex = -1; });
+        setTimeout(() => document.body.classList.remove('menu-in'), 2600);
+        resolve();
+      });
+      setTimeout(() => snd.close(), 9000); // let the bells ring out
     }
 
     const onKey = (e) => {

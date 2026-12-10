@@ -108,12 +108,13 @@ All animation (walking, sitting, gestures, holding a cup) is procedural. A look 
 (`shared/avatar.js`); the server validates it against the same lists.
 
 **The opening.** Before the arrival screen, a short letter (signed savyasachi) types itself out over a moving
-Starry Night (the same painted sky video the lounge uses). Press any key or tap to begin; Enter or a tap finishes
+Starry Night (the same painted sky video the lounge uses). Press any key or tap to begin (it fades through black to the letter); Enter or a tap finishes
 the line being typed, Esc or "skip" shows it all, and the letter scrolls itself as it reaches the bottom.
-"come on in" fades the letter away; the starry sky stays on behind the arrival screen and the character editor,
+"come on in" fades to black, then the starry sky returns with the arrival menu fading in; the sky stays on behind the arrival screen and the character editor,
 with messages visitors left at the kiosk drifting past in columns beside the menu (`client/src/ui/introNotes.js`,
 only messages that passed moderation). The 3D lounge does not draw until the visitor walks in. The typewriter
-clicks are synthesised in the browser and can be turned off in the corner. Text: `client/src/ui/opening.js`.
+clicks and two ambient swells (night air and a low chord as the letter begins; air, a warm chord and three soft
+bells on the way to the menu) are synthesised in the browser and can be turned off in the corner. Text: `client/src/ui/opening.js`.
 
 **Message boards.** Three split-flap boards on the back wall:
 
