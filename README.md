@@ -168,6 +168,10 @@ A voxel Christmas tree with twinkling lights and presents stands by the coffee c
 the windows. Both live in `client/src/scene/festive.js`; remove the two `build…` calls in `app.js` to put them
 away after the holidays.
 
+In front of the message wall, a little wooden stand with a garland counts down to New Year 2027 in orange LED digits
+(DD:HH:MM:SS IST, by the shared server clock, to midnight in the lounge's time zone). On New Year's Day it flashes
+HAPPY NEW YEAR 2027!, and from 2 January it's gone by itself (`client/src/scene/countdown.js`).
+
 **Music.** Six Christmas songs play one after another on a loop, as part of the ambience at 50% (Music slider in
 Sound settings): Last Christmas, All I Want For Christmas Is You, Let It Snow!, Feliz Navidad and Rockin' Around The
 Christmas Tree. Each is processed to sound like it's playing in a big, empty mall: slowed 10%, the lows and highs

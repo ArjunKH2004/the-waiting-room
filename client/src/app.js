@@ -13,6 +13,7 @@ import { buildAircraft } from './scene/aircraft.js';
 import { buildPeopleBoards, buildMessageBoard, buildMessageLists, buildVisitorBoard, BOARD_DISPLAYS } from './scene/boards.js';
 import { SplitFlap } from './scene/splitflap.js';
 import { Avatar, GROUND_SHADOW, blobMat } from './avatar.js';
+import { buildCountdown } from './scene/countdown.js';
 import { buildChristmasTree, buildSnow, buildPillarLights } from './scene/festive.js';
 import { createLeanBean } from './npc.js';
 import { createCleaner } from './cleaner.js';
@@ -62,6 +63,7 @@ const seatLabel = (seat) => (seat.sofa ? 'Sit on the sofa' : seat.recline ? 'Lie
 export class App {
   constructor({ canvas, net, audio, clock, hud, timeZone = 'Asia/Kolkata' }) {
     Object.assign(this, { canvas, net, audio, clock, hud });
+    this.timeZone = timeZone;
     this.timeFmt = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     this.quality = (() => { try { return localStorage.getItem(QUALITY_KEY) !== 'low'; } catch { return true; } })();
     this.mode = 'intro';
@@ -198,6 +200,7 @@ export class App {
       names: (g) => this.gameNames(g),
     });
     this.tree = buildChristmasTree(this.lounge.group, this.colliders);
+    this.countdown = buildCountdown(this.lounge.group, this.colliders, { timeZone: this.timeZone });
     this.snow = buildSnow(this.scene);
     this.pillarLights = buildPillarLights(this.lounge.group);
     this.weather = buildWeather(this.scene, { group: this.lounge.group, day: this.day, sky: this.day.sky, snow: this.snow,
@@ -1230,6 +1233,7 @@ export class App {
     if (sipOk !== this.sipShown) { this.sipShown = sipOk; const btn = document.querySelector('[data-emote="sip"]'); if (btn) btn.hidden = !sipOk; }
     this.exterior.update(dt, env);
     this.tree.update(dt, env);
+    this.countdown.update(now);
     this.pillarLights.update(dt, env);
     this.weather.update(dt, env);
     this.snow.update(dt, env);
