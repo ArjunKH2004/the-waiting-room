@@ -439,7 +439,8 @@ body.ui-hidden #hud > #game-panel { visibility: visible; }
 #hud-weather:empty { display: none; }
 .field select { display: block; width: 100%; margin-top: 0.3em; font: inherit; font-size: 15px; color: var(--ink);
   background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); border-radius: 8px; padding: 0.45em 0.6em; }
-.field select option { color: #16181b; }
+.field select option { color: #ece6da; background: #1d1f23; }
+.field select option:checked { color: #16181b; background: #f4c430; }
 
 /* ------------------------------------------------------------------ opening letter */
 @font-face { font-family: "Bright Chalk"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/bright-chalk.woff2") format("woff2"); }
