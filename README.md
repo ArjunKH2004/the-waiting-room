@@ -273,7 +273,7 @@ Also shown in the app (Credits, on the arrival screen and in Help).
   by Drummyfish (OpenGameArt), CC0, converted to glTF with a smaller texture (`client/public/models/cup/`).
 - **Typewriter (opening letter):** key strikes cut from [Typewriter sounds](https://opengameart.org/content/typewriter-sounds)
   by Cassie-OrbitGames (OpenGameArt), CC0, packed into `client/public/sfx/typewriter.wav` (twelve keys, four heavy
-  strikes). The carriage return on each new line (bell, ratchet, clank) is built from those strikes in `ui/opening.js`.
+  strikes). The carriage return at the end of each paragraph (bell, ratchet, clank; not when a long line just wraps) is built from those strikes in `ui/opening.js`.
 - **Aircraft:** [Jet airplane](https://opengameart.org/content/jet-airplane) by weirdybeardyman (OpenGameArt),
   CC0, converted to glTF (`client/public/models/aircraft/`).
 - **Music:** "Last Christmas" (Wham!), "All I Want For Christmas Is You" (Mariah Carey), "Jingle Bell Rock" (Bobby Helms), "Let It Snow! Let It Snow!

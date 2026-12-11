@@ -31,12 +31,13 @@ const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 // night air and a low open chord as the letter begins, and air, a warm chord and three soft
 // bells as the letter gives way to the arrival screen.
 function typewriterSound() {
-  let ctx = null, noise = null, air = null, space = null;
+  let ctx = null, noise = null, air = null, space = null, typeOut = null;
   let on = true; try { on = localStorage.getItem(SOUND_KEY) !== 'off'; } catch {}
   const ensure = () => {
     if (ctx) return ctx;
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
     ctx = new AC();
+    typeOut = ctx.createGain(); typeOut.gain.value = 0.5; typeOut.connect(ctx.destination); // all typewriter sounds, at half level
     noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.05), ctx.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
     air = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -83,7 +84,7 @@ function typewriterSound() {
     // a typewriter's body: a little warmth, the phone recording's fizz taken off the top
     keyBus = ctx.createBiquadFilter(); keyBus.type = 'lowpass'; keyBus.frequency.value = 6500;
     const body = ctx.createBiquadFilter(); body.type = 'lowshelf'; body.frequency.value = 260; body.gain.value = 5;
-    keyBus.connect(body).connect(ctx.destination);
+    keyBus.connect(body).connect(typeOut);
     fetch(assetUrl('/sfx/typewriter.wav')).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((buf) => { strikes = buf; }).catch(() => {});
   };
   const strike = (slot, t, gain, rate = 1, dest = keyBus) => {
@@ -100,13 +101,13 @@ function typewriterSound() {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.frequency.value = 2380 * mul;
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05 * k, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1 / mul);
-      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 1.2);
+      o.connect(g).connect(typeOut); o.start(t); o.stop(t + 1.2);
     }
     const run = 0.34, t0 = t + 0.1;
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); // the slide
     src.buffer = noise; src.loop = true; f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 0.9;
     g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.05, t0 + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t0 + run);
-    src.connect(f).connect(g).connect(ctx.destination); src.start(t0); src.stop(t0 + run + 0.02);
+    src.connect(f).connect(g).connect(typeOut); src.start(t0); src.stop(t0 + run + 0.02);
     for (let i = 0; i < 11; i++) { // the ratchet, speeding up as the carriage flies back
       const ti = t0 + run * Math.pow(i / 11, 0.75);
       if (strikes) strike(i % KEYS, ti, 0.06 + i * 0.006, 1.9 + Math.random() * 0.3);
@@ -117,7 +118,7 @@ function typewriterSound() {
     const o = ctx.createOscillator(), og = ctx.createGain(); // and the thud of it in the desk
     o.frequency.setValueAtTime(140, tc); o.frequency.exponentialRampToValueAtTime(60, tc + 0.12);
     og.gain.setValueAtTime(0.0001, tc); og.gain.exponentialRampToValueAtTime(0.22, tc + 0.005); og.gain.exponentialRampToValueAtTime(0.0001, tc + 0.16);
-    o.connect(og).connect(ctx.destination); o.start(tc); o.stop(tc + 0.2);
+    o.connect(og).connect(typeOut); o.start(tc); o.stop(tc + 0.2);
   };
   const tap = (freq, gain, len = 0.03) => {
     if (!on || !ensure()) return;
@@ -125,7 +126,7 @@ function typewriterSound() {
     const t = ctx.currentTime, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = noise; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.4;
     g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    src.connect(f).connect(g).connect(ctx.destination); src.start(t); src.stop(t + len + 0.01);
+    src.connect(f).connect(g).connect(typeOut); src.start(t); src.stop(t + len + 0.01);
   };
   return {
     get on() { return on; },
@@ -140,8 +141,6 @@ function typewriterSound() {
       let k; do k = Math.floor(Math.random() * KEYS); while (k === lastKey); lastKey = k; // never the same strike twice running
       strike(k, t, (/[A-Z.,!?]/.test(ch) ? 0.5 : 0.38) + Math.random() * 0.1, 0.94 + Math.random() * 0.12);
     },
-    /** a new line: the carriage goes back */
-    newLine() { carriageReturn(); },
     end() { carriageReturn(); },
     toLetter() { if (!live()) return; const t = ctx.currentTime; wind(t, 4.2, 0.09, 260, 900); pad(t + 0.2, [110, 164.8, 220], 5, 0.02); },
     toMenu() {
@@ -222,7 +221,7 @@ export function runOpening() {
     const soundLabel = () => { soundBtn.textContent = snd.on ? 'sound: on' : 'sound: off'; soundBtn.setAttribute('aria-pressed', String(snd.on)); };
     soundLabel();
 
-    let stage = 'start', timer = 0, para = 0, char = 0, cur = null, hurry = false, lineTop = null;
+    let stage = 'start', timer = 0, para = 0, char = 0, cur = null, hurry = false;
     const paras = LETTER.map((p) => (typeof p === 'string' ? { text: p } : p));
 
     const caret = el('span', 'op-caret'); caret.setAttribute('aria-hidden', 'true');
@@ -245,7 +244,7 @@ export function runOpening() {
       cur = el('p', 'op-p' + (p.cls ? ' ' + p.cls : ''));
       cur.append(el('span', 'op-t'), caret);
       letter.append(cur);
-      char = 0; hurry = false; lineTop = null;
+      char = 0; hurry = false;
       follow();
       timer = setTimeout(type, para === 0 ? 500 : 620); // after a paragraph, wait for the carriage to come back
     }
@@ -260,10 +259,6 @@ export function runOpening() {
         const prev = t[char - 2];
         // a little human rhythm: quick letters, a breath at commas, longer at full stops
         let wait = 28 + Math.random() * 30;
-        // the text just wrapped onto a new line: the carriage goes back, and typing waits for it
-        const top = caret.offsetTop;
-        if (lineTop !== null && top > lineTop + 4 && !hurry) { snd.newLine(); wait += 560; }
-        lineTop = top;
         if (ch === ',') wait += 160; else if (/[.?]/.test(ch) && t[char] === ' ') wait += 380; else if (ch === ' ' && prev === '.') wait += 40;
         timer = setTimeout(type, wait);
         return;
