@@ -172,6 +172,12 @@ In front of the message wall, a little wooden stand with a garland counts down t
 (DD:HH:MM:SS IST, by the shared server clock, to midnight in the lounge's time zone). On New Year's Day it flashes
 HAPPY NEW YEAR 2027!, and from 2 January it's gone by itself (`client/src/scene/countdown.js`).
 
+**Santa.** From 1 December to 6 January, on about seven in-world nights in ten, Santa's sleigh flies once across the
+sky outside the windows at some moment between 21:00 and 04:00: eight reindeer and Rudolph (nose aglow) out in front,
+a sack of presents behind, a trail of sparkles, sleigh bells as he goes by, and Santa waving at the lounge. He's a blocky
+character like the visitors, a little bigger and bulkier. The night and the moment come from the shared clock, so
+everyone sees the same pass (`client/src/scene/santa.js`; add `?santa` to the address to see him straight away).
+
 **Music.** Six Christmas songs play one after another on a loop, as part of the ambience at 50% (Music slider in
 Sound settings): Last Christmas, All I Want For Christmas Is You, Let It Snow!, Feliz Navidad and Rockin' Around The
 Christmas Tree. Each is processed to sound like it's playing in a big, empty mall: slowed 10%, the lows and highs
@@ -271,9 +277,6 @@ Also shown in the app (Credits, on the arrival screen and in Help).
   the arrival screen (`client/src/fonts/`, see `LICENSE.txt` there).
 - **Coffee mug:** the coffee cup from [11 Common Household Items](https://opengameart.org/content/11-common-household-items)
   by Drummyfish (OpenGameArt), CC0, converted to glTF with a smaller texture (`client/public/models/cup/`).
-- **Typewriter (opening letter):** key strikes cut from [Typewriter sounds](https://opengameart.org/content/typewriter-sounds)
-  by Cassie-OrbitGames (OpenGameArt), CC0, packed into `client/public/sfx/typewriter.wav` (twelve keys, four heavy
-  strikes). The carriage return at the end of each paragraph (bell, ratchet, clank; not when a long line just wraps) is built from those strikes in `ui/opening.js`.
 - **Aircraft:** [Jet airplane](https://opengameart.org/content/jet-airplane) by weirdybeardyman (OpenGameArt),
   CC0, converted to glTF (`client/public/models/aircraft/`).
 - **Music:** "Last Christmas" (Wham!), "All I Want For Christmas Is You" (Mariah Carey), "Jingle Bell Rock" (Bobby Helms), "Let It Snow! Let It Snow!

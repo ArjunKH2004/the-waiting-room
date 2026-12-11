@@ -238,6 +238,41 @@ export class AudioEngine {
     src.start(t0, Math.random() * 3); src.stop(t0 + dur + 0.05);
   }
 
+  /**
+   * Santa's sleigh bells (a recording, public/sounds/sleigh-bells.mp3), while he flies past.
+   * level 0..1 (how near he is; 0 = gone), at = seconds into the recording that matches
+   * where he is in his pass, so everyone hears the same moment. Full level is half volume.
+   * The file is only fetched the first time he comes.
+   */
+  sleigh(level, at = 0) {
+    if (!this.ctx) return;
+    const S = (this.sleighS ||= { buf: null, loading: false, src: null, gain: null });
+    const t = this.ctx.currentTime;
+    if (!(level > 0)) {
+      if (S.src) { const { src, gain } = S; gain.gain.setTargetAtTime(0, t, 0.25); src.stop(t + 1.2); S.src = null; }
+      return;
+    }
+    if (!S.buf) {
+      if (!S.loading) {
+        S.loading = true;
+        fetch(assetUrl('/sounds/sleigh-bells.mp3')).then((r) => (r.ok ? r.arrayBuffer() : null))
+          .then((b) => (b ? this.ctx.decodeAudioData(b) : null)).then((buf) => { S.buf = buf; })
+          .catch(() => {}).finally(() => { if (!S.buf) S.loading = false; });
+      }
+      return;
+    }
+    if (!S.src) {
+      if (at < 0 || at > S.buf.duration - 0.5) return;
+      const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+      src.buffer = S.buf; gain.gain.value = 0;
+      src.connect(gain).connect(this.fxBus);
+      src.start(t, at);
+      src.onended = () => { if (S.src === src) S.src = null; };
+      Object.assign(S, { src, gain });
+    }
+    S.gain.gain.setTargetAtTime(0.5 * Math.min(1, level), t, 0.3);
+  }
+
   /** Fade music down during announcements. */
   duck(on) {
     if (!this.musicGain) return;
@@ -273,11 +308,12 @@ export class AudioEngine {
       return;
     }
 
-    // Seek when we're out of step (joining mid-song, a song request, a stall). Only where the
-    // browser can (within what it reports as seekable), and never more than every few seconds,
-    // so a failed seek can't keep restarting the song.
+    // Seek when we're well out of step (a stall, a tab that was asleep). Only where the browser
+    // can (within what it reports as seekable), and never more than every few seconds, so a
+    // failed seek can't keep restarting the song. A second or two behind - a song that took a
+    // moment to load - isn't worth an audible jump.
     const drift = Math.abs(el.currentTime - want);
-    if (el.readyState >= 1 && drift > 1.5 && want < (el.duration || Infinity) - 0.5) {
+    if (el.readyState >= 1 && drift > 3 && want < (el.duration || Infinity) - 0.5) {
       const now = performance.now();
       const canSeek = [...Array(el.seekable.length).keys()].some((k) => want >= el.seekable.start(k) && want <= el.seekable.end(k));
       if (canSeek && now - (this.lastSeekAt || 0) > 4000) {

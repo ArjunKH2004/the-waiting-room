@@ -40,6 +40,7 @@ export class World {
     // Visits still open from a previous run ended when that server stopped.
     db.closeOpenVisits?.().then(() => this.refreshVisits()).catch((e) => log.error?.(e));
     this.lounges = [new Lounge(1)];
+    this.loadMusic();
     this.byVisitor = new Map();   // visitorHash -> player
     this.chatLimiter = new RateLimiter({ windowMs: 10_000, max: 5 });
     this.emoteLimiter = new RateLimiter({ windowMs: 3_000, max: 6 });
@@ -535,6 +536,24 @@ export class World {
       L.music = { base: MUSIC.tracks[track].start, startedAt: now, paused: false, track, by, action: 'play' };
     }
     L.send({ t: 'music', ...L.music });
+    if (L.id === 1) this.saveMusic(L.music);
+  }
+
+  // The main lounge's music survives a server restart (a deploy, or the host moving it): without
+  // this everyone reconnects to the default playlist clock, and the song changes mid-song.
+  saveMusic(m) {
+    const v = JSON.stringify({ base: m.base, startedAt: m.startedAt, paused: !!m.paused });
+    this.db.setSetting?.('music', v)?.catch?.((e) => this.log.error?.(e));
+  }
+  async loadMusic() {
+    try {
+      const m = JSON.parse((await this.db.getSetting?.('music')) || 'null');
+      if (!m || !Number.isFinite(m.base) || !Number.isFinite(m.startedAt)) return;
+      const L = this.lounges.find((l) => l.id === 1);
+      if (!L || L.music) return; // someone already chose a song since we started
+      L.music = { base: m.base, startedAt: m.startedAt, paused: !!m.paused };
+      L.send({ t: 'music', ...L.music }); // anyone who reconnected before it loaded
+    } catch (e) { this.log.error?.(e); }
   }
 
   onCup(p, { on }) {

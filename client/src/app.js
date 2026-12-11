@@ -14,6 +14,7 @@ import { buildPeopleBoards, buildMessageBoard, buildMessageLists, buildVisitorBo
 import { SplitFlap } from './scene/splitflap.js';
 import { Avatar, GROUND_SHADOW, blobMat } from './avatar.js';
 import { buildCountdown } from './scene/countdown.js';
+import { buildSanta } from './scene/santa.js';
 import { buildChristmasTree, buildSnow, buildPillarLights } from './scene/festive.js';
 import { createLeanBean } from './npc.js';
 import { createCleaner } from './cleaner.js';
@@ -201,6 +202,7 @@ export class App {
     });
     this.tree = buildChristmasTree(this.lounge.group, this.colliders);
     this.countdown = buildCountdown(this.lounge.group, this.colliders, { timeZone: this.timeZone });
+    this.santa = buildSanta(this.scene, { timeZone: this.timeZone, audio: this.audio, clock: this.clock });
     this.snow = buildSnow(this.scene);
     this.pillarLights = buildPillarLights(this.lounge.group);
     this.weather = buildWeather(this.scene, { group: this.lounge.group, day: this.day, sky: this.day.sky, snow: this.snow,
@@ -208,7 +210,10 @@ export class App {
     this.notePapers = buildSeatNotes(this.lounge.group, SEATS, seatHeight);
     this.tea = buildTeaTables(this.lounge.group);
     this.applyQuality();
-    this.audio.musicResync = () => { this.musicT = 0; };
+    this.audio.musicResync = () => { this.musicT = 0; if (document.hidden) this.syncMusicNow(); };
+    // A hidden tab doesn't draw frames, but the music should still move on to the next song
+    // (otherwise it stops at the end of one, and the next cuts in mid-way when you come back).
+    setInterval(() => { if (document.hidden) this.syncMusicNow(); }, 1000);
     this.leanBean = createLeanBean(this.scene, {
       onSpeak: (text, at) => {
         if (this.mode !== 'lounge' || !this.self) return;
@@ -752,6 +757,7 @@ export class App {
     for (const [sid, pid] of this.seatsTaken) if (pid === id) this.seatsTaken.delete(sid);
   }
   musicTrack() { return trackAt(musicPosition(this.music, this.net.now())); }
+  syncMusicNow() { if (this.mode === 'lounge') this.audio.syncMusic(this.music, this.net.now()); }
   requestTrack(i) { this.net.send({ t: 'music', track: i }); }
   musicPaused() { return !!this.music?.paused; }
   toggleMusicPause() { this.net.send({ t: 'music', action: this.music?.paused ? 'resume' : 'pause' }); }
@@ -1234,6 +1240,7 @@ export class App {
     this.exterior.update(dt, env);
     this.tree.update(dt, env);
     this.countdown.update(now);
+    this.santa.update(dt, now, this.mode === 'lounge' ? this.camera : null);
     this.pillarLights.update(dt, env);
     this.weather.update(dt, env);
     this.snow.update(dt, env);

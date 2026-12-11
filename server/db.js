@@ -86,6 +86,7 @@ class SqliteStore {
         moderated_at TEXT
       );
       CREATE INDEX IF NOT EXISTS seat_notes_live ON seat_notes (status, id);
+      CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);
     `);
     // Added after the first release: keep older databases working.
     const cols = this.db.prepare(`PRAGMA table_info(messages)`).all().map((c) => c.name);
@@ -93,6 +94,8 @@ class SqliteStore {
     this.db.exec(`CREATE INDEX IF NOT EXISTS messages_helpful ON messages (status, helpful_count DESC, serial DESC)`);
   }
   q(sql) { return this.db.prepare(sql); }
+  async getSetting(k) { return this.q(`SELECT v FROM settings WHERE k = ?`).get(k)?.v ?? null; }
+  async setSetting(k, v) { this.q(`INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`).run(k, v); }
   async latestVisible(limit) { return this.q(`SELECT * FROM messages WHERE status='visible' ORDER BY serial DESC LIMIT ?`).all(limit).map(norm); }
   async startVisit(name, visitorHash) { return Number(this.q(`INSERT INTO visits (name, visitor_hash, arrived_at) VALUES (?,?,?)`).run(name, visitorHash, nowIso()).lastInsertRowid); }
   async renameVisit(id, name) { this.q(`UPDATE visits SET name = ? WHERE id = ?`).run(name, id); }
@@ -246,9 +249,12 @@ class PostgresStore {
         moderated_at TIMESTAMPTZ
       );
       CREATE INDEX IF NOT EXISTS seat_notes_live ON seat_notes (status, id);
+      CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);
     `);
   }
   async q(sql, args = []) { return (await this.pool.query(sql, args)).rows; }
+  async getSetting(k) { const [r] = await this.q(`SELECT v FROM settings WHERE k = $1`, [k]); return r?.v ?? null; }
+  async setSetting(k, v) { await this.q(`INSERT INTO settings (k, v) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET v = excluded.v`, [k, v]); }
   async startVisit(name, visitorHash) { const [r] = await this.q(`INSERT INTO visits (name, visitor_hash) VALUES ($1,$2) RETURNING id`, [name, visitorHash]); return Number(r.id); }
   async renameVisit(id, name) { await this.q(`UPDATE visits SET name = $1 WHERE id = $2`, [name, id]); }
   async endVisit(id) { await this.q(`UPDATE visits SET left_at = now() WHERE id = $1 AND left_at IS NULL`, [id]); }

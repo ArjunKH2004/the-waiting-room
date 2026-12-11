@@ -104,6 +104,12 @@ Decisions made where the brief left room, and why.
   loads it first); a new song's file is loaded with a `#t=` media fragment so it starts at the shared
   position instead of at 0:00 and then jumping; a file that fails to load is retried after 5 s.
   Music actions are limited to 3 per visitor per 10 s (1 was too strict: pause then pick a song failed).
+- **Songs changing mid-song (fixed):** the main lounge's music state (a requested song, a pause) lived only in
+  the server's memory, so after a restart (every deploy, and whenever Cloudflare moves the Durable Object) everyone
+  reconnected to the default playlist clock and the song changed under them. It is now saved in the `settings` table
+  (key `music`: base, startedAt, paused; no names) and restored at start. Also: a hidden tab now keeps the playlist
+  moving (a 1 s timer, as frames stop), and small drift (under 3 s, e.g. a song slow to load) is no longer corrected
+  with an audible jump.
 - **One timeline:** the playlist is treated as one long loop (each song's `start` is the sum of the durations before
   it), so the shared position and song requests work as they did with the mix. The client plays one song at a time,
   switching files at song boundaries and seeking within the current one; only that song is downloaded. It plays through the ambience bus at 50% by default, with its own Music slider; 0 stops it.

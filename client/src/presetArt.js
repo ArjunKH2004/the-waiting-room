@@ -300,6 +300,63 @@ const namo = {
 };
 
 
+// --------------------------------------------------------------------- Santa (not a visitor preset:
+// he only flies past the windows in December - scene/santa.js)
+const SANTA_SKIN = '#f1c6a6', SANTA_RED = '#c62a2e', SANTA_RED_D = '#9e1e24', FUR = '#f4f1ea', SANTA_BOOT = '#1d1a1a', BUCKLE = '#e2b33c';
+export const santaArt = {
+  skin: SANTA_RED, hands: FUR,
+  get head() { return this._head ||= { // canvases, so made only when Santa is built
+    side: sq(61, (P) => { P.fill(FUR, 0.05); P.fill(SANTA_SKIN, 0.04, 0, 4, 5, 5); }),  // white hair; column 0 is the front
+    top: SANTA_RED,
+    back: sq(62, (P) => P.fill(FUR, 0.05)),
+  }; },
+  face: (s) => sq(s, (P) => {
+    P.fill(SANTA_SKIN, 0.04);
+    P.fill(FUR, 0.03, 3, 4, 4, 1); P.fill(FUR, 0.03, 9, 4, 4, 1);         // bushy white brows
+    for (const x of [4, 10]) { P.rect(x, 6, 2, 2, '#2a1c14'); P.px(x, 6, '#ffffff'); } // twinkling eyes
+    P.rect(2, 8, 2, 2, '#ec9a90'); P.rect(12, 8, 2, 2, '#ec9a90');      // rosy cheeks
+    P.rect(7, 8, 2, 2, '#e8a08c');                                        // nose
+    P.fill(FUR, 0.04, 0, 6, 2, 10); P.fill(FUR, 0.04, 14, 6, 2, 10);      // beard: sides,
+    P.fill(FUR, 0.05, 0, 11, 16, 5);                                      // the full beard,
+    P.fill(FUR, 0.03, 3, 10, 10, 1); P.px(2, 11, FUR); P.px(13, 11, FUR); // moustache
+    P.rect(7, 11, 2, 1, '#9a4a3c');                                        // a smile under it
+  }),
+  outfit: (s) => ({
+    front: sq(s, (P) => {
+      P.fill(SANTA_RED, 0.05);
+      P.fill(FUR, 0.04, 7, 0, 2, 16);                                     // fur down the front
+      P.fill(FUR, 0.04, 4, 0, 8, 1);                                      // collar
+      P.fill(FUR, 0.04, 0, 14, 16, 2);                                    // fur hem
+    }),
+    back: sq(s + 1, (P) => { P.fill(SANTA_RED, 0.05); P.fill(FUR, 0.04, 0, 14, 16, 2); }),
+    side: SANTA_RED,
+    sleeve: limb(s + 2, (P) => { P.fill(SANTA_RED, 0.05); P.fill(FUR, 0.04, 0, 12, 8, 4); }),
+    trousers: limb(s + 3, (P) => { P.fill(SANTA_RED, 0.05); P.fill(SANTA_BOOT, 0.04, 0, 11, 8, 5); P.fill(FUR, 0.03, 0, 10, 8, 1); }),
+    shoes: SANTA_BOOT,
+  }),
+  build({ box, solid, mat, tex, head, chest, hips, hh, hw, hd, tw, th, td }) {
+    const red = solid(SANTA_RED, 63, 0.06), fur = solid(FUR, 64, 0.05);
+    // the belly: a round tummy over the belt, with the fur trim and a gold buckle
+    const bellyFront = mat({ map: tex(sq(65, (P) => {
+      P.fill(SANTA_RED, 0.05); P.fill(FUR, 0.04, 7, 0, 2, 16);
+      P.fill(SANTA_BOOT, 0.03, 0, 7, 16, 3);                                // belt
+      P.rect(5, 6, 6, 5, BUCKLE); P.rect(6, 7, 4, 3, SANTA_BOOT); P.rect(7, 8, 1, 1, BUCKLE); // buckle
+    })) });
+    const redSide = solid(SANTA_RED, 66, 0.05);
+    box([tw * 0.98, th * 0.62, 0.12], [redSide, redSide, redSide, redSide, bellyFront, redSide], chest, [0, th * 0.33, td / 2 + 0.05]);
+    box([tw * 0.9, th * 0.4, 0.06], redSide, chest, [0, th * 0.36, td / 2 + 0.13]);   // and a bit more round
+    box([tw * 1.1, 0.11, td * 1.16], fur, hips, [0, -0.02, 0]);                        // the coat's fur hem
+    // the hat: red cap, fur band, a floppy tip with a pompom
+    const T = hh;
+    box([hw * 1.04, hh * 0.3, hd * 1.04], red, head, [0, T + hh * 0.1, 0]);
+    box([hw * 1.14, hh * 0.17, hd * 1.14], fur, head, [0, T - hh * 0.04, 0]);
+    box([hw * 0.62, hh * 0.24, hd * 0.6], red, head, [0, T + hh * 0.33, -hd * 0.12]);
+    const tip = box([hw * 0.34, hh * 0.22, hd * 0.34], solid(SANTA_RED_D, 67, 0.06), head, [0, T + hh * 0.42, -hd * 0.46]);
+    tip.rotation.x = -0.5;
+    box([0.15, 0.15, 0.15], fur, head, [0, T + hh * 0.3, -hd * 0.68]);
+  },
+};
+
 // --------------------------------------------------------------------- expressions
 // Each preset redraws its own eyes, brows and mouth for a mood (happy, sad, tired,
 // sleeping), in its own style. 'neutral' leaves the face as drawn above.

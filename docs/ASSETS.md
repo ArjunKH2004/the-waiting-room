@@ -48,6 +48,11 @@ match.
 Songs are processed for the lounge with `scripts/process-music.sh input.mp3 client/public/music/name.mp3` (needs
 ffmpeg, and python3 with numpy), then listed in `shared/music.js` with the duration the script prints.
 
+## Sleigh bells (`client/public/sounds/sleigh-bells.mp3`)
+Owner-supplied recording ("Santa's Sleigh Bells" sound effect). Leading second of silence trimmed, 0.4 s fade in and
+1.2 s fade out, 80 kbps stereo, 44.07 s (`BELLS_LEN` in `scene/santa.js`). It plays once across the middle of Santa's
+52 s pass at half volume (the effects volume), fetched only the first time he flies.
+
 ## Sound
 `client/src/audio.js` synthesises everything. To use recordings, load them with `AudioContext.decodeAudioData`
 in `start()` and connect them to `ambBus` (ambience) or `fxBus` (effects) so the volume controls keep working.

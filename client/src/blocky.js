@@ -9,20 +9,26 @@ import {
 import { presetArt } from './presetArt.js';
 
 // Proportions (metres, before the overall SCALE).
-const D = {
+const D0 = {
   head: [0.56, 0.52, 0.5], torso: [0.38, 0.4, 0.24], arm: [0.13, 0.36, 0.13], hand: 0.16,
   leg: [0.15, 0.34, 0.17], shoe: [0.18, 0.1, 0.24],
 };
-const SCALE = 1.15;
+const SCALE0 = 1.15;
 const BOX_ORDER = ['px', 'nx', 'py', 'ny', 'pz', 'nz']; // BoxGeometry material order
 
 export class BlockyBody {
-  constructor(lookIn) {
+  /**
+   * opts (for characters that aren't visitors, like Santa): art - preset-style artwork
+   * (see presetArt.js), dims - proportions to override, scale - overall size.
+   */
+  constructor(lookIn, opts = {}) {
     const look = this.look = validateLook(lookIn);
+    const D = this.D = { ...D0, ...(opts.dims || {}) };
+    const SCALE = this.SCALE = opts.scale || SCALE0;
     this.disposables = [];
     this.group = new THREE.Group();
     const inner = this.inner = new THREE.Group(); inner.scale.setScalar(SCALE); this.group.add(inner);
-    const PA = look.preset ? presetArt(look.preset) : null;   // a preset character's own artwork
+    const PA = opts.art || (look.preset ? presetArt(look.preset) : null);   // a preset character's own artwork
     const skin = PA ? PA.skin : skinHex(look);
     const seedBase = [...JSON.stringify(look)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
@@ -283,6 +289,7 @@ export class BlockyBody {
     this.wigT = (this.wigT ?? Math.random() * 20) + dt;
     this.wigAmt = (this.wigAmt || 0) + (((wiggle && s > 0.9 && Math.sin(this.wigT * 0.42) > -0.15) ? 1 : 0) - (this.wigAmt || 0)) * Math.min(1, dt * 2.5);
     if (this.wigAmt > 0.01) for (const L of this.legs) L.hip.rotation.x += Math.sin(this.wigT * 5.2 + (L.side > 0 ? 0 : Math.PI * 0.9)) * 0.32 * this.wigAmt;
+    const D = this.D, SCALE = this.SCALE;
     const standY = D.leg[1];
     const seatY = (seatHeight + 0.05) / SCALE;
     this.hips.position.y = standY * (1 - s) + seatY * s + Math.abs(Math.cos(this.walkT)) * 0.03 * walk;
