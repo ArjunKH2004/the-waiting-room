@@ -48,12 +48,6 @@ match.
 Songs are processed for the lounge with `scripts/process-music.sh input.mp3 client/public/music/name.mp3` (needs
 ffmpeg, and python3 with numpy), then listed in `shared/music.js` with the duration the script prints.
 
-## Typewriter (`client/public/sfx/typewriter.wav`)
-One mono 22 kHz WAV of sixteen 0.12 s slots: slots 0-11 single key strikes, 12-15 heavier strikes (space bar and the
-carriage-return clank). Cut from the eight CC0 clips of [Typewriter sounds](https://opengameart.org/content/typewriter-sounds)
-by Cassie-OrbitGames: each strike starts at its onset, is 110 ms long with a 40 ms fade, and is peak-normalised. To
-swap them, keep the slot layout (`SLOT`, `KEYS`, `HEAVY` in `ui/opening.js`).
-
 ## Sound
 `client/src/audio.js` synthesises everything. To use recordings, load them with `AudioContext.decodeAudioData`
 in `start()` and connect them to `ambBus` (ambience) or `fxBus` (effects) so the volume controls keep working.
