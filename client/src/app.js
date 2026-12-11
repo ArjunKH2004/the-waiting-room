@@ -103,14 +103,19 @@ export class App {
   // ------------------------------------------------------------ setup
   initRenderer() {
     // alpha: the TV screen is a see-through window onto the YouTube player behind the canvas
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
+    // Depth across 10 cm to 30 km without flicker: a reversed float depth buffer where the browser
+    // can (EXT_clip_control), else a logarithmic one. The logarithmic one writes depth per pixel,
+    // which stops the GPU skipping hidden pixels, so every covered surface was lit in full.
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'high-performance', reversedDepthBuffer: true, logarithmicDepthBuffer: true });
+    const reversed = r.capabilities.reversedDepthBuffer;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NeutralToneMapping; // keeps painted colours (sky video, signage) true
     r.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 30000);
     // Multisampled target: without it, the bloom chain loses anti-aliasing and every edge crawls.
-    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4,
+      ...(reversed && { depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) }) }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.5, 1.0);
     // The glow adds light but must not fill in the TV's see-through window: keep the alpha as it is.
@@ -528,7 +533,10 @@ export class App {
     });
     on('visits', (m) => { this.visits = m.visits; if (m.stats) this.visitStats = m.stats; this.people.setHistory(m.visits); this.hud.peopleChanged(); });
     on('music', (m) => {
-      this.music = { base: m.base, startedAt: m.startedAt, paused: m.paused };
+      // Never anchor the music in our future: with a clock a little behind the server's, a
+      // requested song would otherwise begin in the last moment of the one before it.
+      this.music = { base: m.base, startedAt: Math.min(m.startedAt, this.net.now()), paused: m.paused };
+      this.audio.lastSeekAt = 0;
       if (m.action === 'pause') { this.leanBean.paused(); this.hud.notice(`${m.by} asked LeanBean to pause the music.`); }
       else if (m.action === 'resume') { this.leanBean.resumed(); this.hud.notice(`${m.by} asked LeanBean to put the music back on.`); }
       else { const title = MUSIC.tracks[m.track]?.title; if (title) { this.leanBean.playing(title); this.hud.notice(`${m.by} asked LeanBean for ${title}.`); } }
@@ -1342,6 +1350,10 @@ export class App {
       this.hud.placeBubble((p.x + 1) / 2 * window.innerWidth, (1 - p.y) / 2 * window.innerHeight);
     }
     if (!this.envCaptured) { this.captureReflections(); this.envCaptured = true; }
+    // The sun's shadow map is redrawn every other frame: half the cost, and a shadow a frame
+    // behind its owner isn't something anyone sees.
+    const sm = this.renderer.shadowMap; sm.autoUpdate = false;
+    if ((this.shadowTick = (this.shadowTick || 0) + 1) % 2) sm.needsUpdate = true;
     if (this.quality && !this.lite) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     this.keepPace(rawDt);
     this.tvScreen.update(dt, { visible: this.mode === 'lounge', locked: !!this.isLocked?.() });

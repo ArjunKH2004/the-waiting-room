@@ -43,7 +43,7 @@ export class World {
     this.byVisitor = new Map();   // visitorHash -> player
     this.chatLimiter = new RateLimiter({ windowMs: 10_000, max: 5 });
     this.emoteLimiter = new RateLimiter({ windowMs: 3_000, max: 6 });
-    this.musicLimiter = new RateLimiter({ windowMs: 10_000, max: 1 });
+    this.musicLimiter = new RateLimiter({ windowMs: 10_000, max: 3 });
     this.typingLimiter = new RateLimiter({ windowMs: 2_000, max: 24 });
     this.gameLimiter = new RateLimiter({ windowMs: 2_000, max: 16 });
     this.lightsLimiter = new RateLimiter({ windowMs: 5_000, max: 1 });
@@ -522,7 +522,8 @@ export class World {
     const L = p.lounge, now = Date.now();
     const valid = (Number.isInteger(track) && MUSIC.tracks[track]) || action === 'pause' || action === 'resume';
     if (!valid) return;
-    if (this.musicLimiter.take(p.visitorHash)) return p.ws?.send(JSON.stringify({ t: 'notice', text: 'LeanBean is still changing the record - try again in a moment.' }));
+    const wait = this.musicLimiter.take(p.visitorHash);
+    if (wait) return p.ws?.send(JSON.stringify({ t: 'notice', text: `LeanBean is still changing the record - try again in ${Math.ceil(wait / 1000)} s.` }));
     const by = p.name || 'Someone';
     if (action === 'pause') {
       if (L.music?.paused) return;

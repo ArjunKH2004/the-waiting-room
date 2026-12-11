@@ -21,24 +21,24 @@ those two files, and add a label in `client/src/ui/avatarEditor.js`.
   centre and radius); the code scales it to the hand, turns the handle towards the hand and fills it with coffee.
 
 ## Sky (`client/public/sky/`)
-`starry-night-loop.webm` (VP9) and `starry-night-loop.mp4` (H.264), a 60-second seamless loop at 960x540 (about 4 MB each:
+`starry-night-loop.webm` (VP9) and `starry-night-loop.mp4` (H.264), a 60-second seamless loop at 854x480 (about 3 MB each:
 the sky sits behind a dark veil and is stretched over the whole dome, so more pixels don't show). To use a different
 loop, encode both formats with the same names, two passes each at a fixed bitrate:
 
 ```bash
-ffmpeg -i loop.mp4 -an -vf scale=960:540 -c:v libvpx-vp9 -b:v 520k -row-mt 1 -g 240 -pass 1 -f null /dev/null
+ffmpeg -i loop.mp4 -an -vf scale=854:480 -c:v libvpx-vp9 -b:v 380k -row-mt 1 -g 240 -pass 1 -f null /dev/null
 ```
 
 ```bash
-ffmpeg -i loop.mp4 -an -vf scale=960:540 -c:v libvpx-vp9 -b:v 520k -row-mt 1 -g 240 -pass 2 client/public/sky/starry-night-loop.webm
+ffmpeg -i loop.mp4 -an -vf scale=854:480 -c:v libvpx-vp9 -b:v 380k -row-mt 1 -g 240 -pass 2 client/public/sky/starry-night-loop.webm
 ```
 
 ```bash
-ffmpeg -i loop.mp4 -an -vf scale=960:540 -c:v libx264 -preset slow -b:v 620k -g 240 -pass 1 -f null /dev/null
+ffmpeg -i loop.mp4 -an -vf scale=854:480 -c:v libx264 -preset slow -b:v 470k -g 240 -pass 1 -f null /dev/null
 ```
 
 ```bash
-ffmpeg -i loop.mp4 -an -vf scale=960:540 -c:v libx264 -preset slow -b:v 620k -g 240 -pass 2 -pix_fmt yuv420p -movflags +faststart client/public/sky/starry-night-loop.mp4
+ffmpeg -i loop.mp4 -an -vf scale=854:480 -c:v libx264 -preset slow -b:v 470k -g 240 -pass 2 -pix_fmt yuv420p -movflags +faststart client/public/sky/starry-night-loop.mp4
 ```
 
 The left and right edges don't need to match: the sky mirrors the video. The loop's first and last frames should

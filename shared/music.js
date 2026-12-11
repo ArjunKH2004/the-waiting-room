@@ -6,6 +6,7 @@
 const SONGS = [
   { title: 'Last Christmas', artist: 'Wham!', url: '/music/last-christmas.mp3', duration: 292.31 },
   { title: 'All I Want For Christmas Is You', artist: 'Mariah Carey', url: '/music/all-i-want-for-christmas.mp3', duration: 268.54 },
+  { title: 'Jingle Bell Rock', artist: 'Bobby Helms', url: '/music/jingle-bell-rock.mp3', duration: 144.88 },
   { title: 'Let It Snow! Let It Snow! Let It Snow!', artist: 'Frank Sinatra', url: '/music/let-it-snow.mp3', duration: 173.06 },
   { title: 'Feliz Navidad', artist: 'José Feliciano', url: '/music/feliz-navidad.mp3', duration: 202.11 },
   { title: "Rockin' Around The Christmas Tree", artist: 'Brenda Lee', url: '/music/rockin-around-the-christmas-tree.mp3', duration: 135.44 },

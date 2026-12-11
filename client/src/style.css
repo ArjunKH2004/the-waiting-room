@@ -187,13 +187,22 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 #ae-error:empty { display: none; }
 
 .lb-line { font-style: italic; color: var(--ink); margin: 0.4em 0 1em; }
-.lb-note { margin: 0 0 0.4em; font-size: 13px; }
-.lb-tracks { list-style: none; padding: 0; margin: 0; }
-.lb-tracks li { margin: 4px 0; }
-.lb-tracks button { width: 100%; display: flex; justify-content: space-between; gap: 1em; border-radius: 10px; text-align: left; }
-.lb-tracks .stamp { font-family: var(--mono); color: var(--ink-dim); }
+.lb-note { margin: 0 0 0.7em; font-size: 13px; }
+.lb-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 1.4em; }
+.lb-actions .primary { grid-column: 1 / -1; }
+.lb-actions button { justify-content: center; text-align: center; }
+.lb-head { margin: 0 0 0.15em; font-size: 15px; font-weight: 500; }
+.lb-tracks { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.lb-tracks button { width: 100%; display: grid; grid-template-columns: 1.6em 1fr auto; align-items: center; gap: 0.75em; padding: 0.55em 0.85em; border-radius: 10px; text-align: left; }
+.lb-no { font-family: var(--mono); font-size: 13px; color: var(--ink-dim); text-align: center; }
+.lb-song { display: flex; flex-direction: column; min-width: 0; }
+.lb-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-artist { font-size: 12.5px; color: var(--ink-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-time { font-family: var(--mono); font-size: 12.5px; color: var(--ink-dim); }
 .lb-tracks button[aria-current="true"] { border-color: var(--accent); background: rgba(244,196,48,0.12); }
-.lb-tracks button[aria-current="true"] .stamp::before { content: '♪ now'; color: var(--accent); }
+.lb-tracks button[aria-current="true"] .lb-no { font-size: 0; }
+.lb-tracks button[aria-current="true"] .lb-no::before { content: '♪'; font-size: 15px; color: var(--accent); }
+.lb-tracks button[aria-current="true"] .lb-time { color: var(--accent); }
 
 .creator { text-align: center; padding: 0.6em 0 1em; border-bottom: 1px solid var(--line); margin-bottom: 0.4em; }
 .creator-label { margin: 0; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-dim); }
@@ -506,6 +515,16 @@ body.sky-menu #intro { background: none; }
 .op-black { position: fixed; inset: 0; z-index: 80; background: #000; opacity: 0; pointer-events: none; transition: opacity 1.4s ease; }
 .op-black.on { opacity: 1; pointer-events: auto; transition-duration: 1s; }
 body.menu-in #intro .intro-card, body.menu-in #intro .intro-notes { animation: op-menu-in 1.5s 0.6s ease both; }
+/* the goodbye screen: the same night sky as the arrival menu */
+.sky-screen { overflow: hidden; background: #0b1430 center / cover no-repeat; color: #f6eedd; }
+.sky-screen .op-sky { position: absolute; }
+.sky-screen.sky-on .op-sky { opacity: 1; }
+.sky-screen .op-veil { background: radial-gradient(ellipse 60% 70% at 50% 50%, rgba(5, 8, 22, 0.74), rgba(4, 6, 16, 0.9)); }
+.sky-screen .ghost { border-color: rgba(246, 238, 221, 0.5); background: rgba(5, 8, 22, 0.5); color: #f6eedd; }
+.sky-screen .ghost:hover { border-color: var(--accent); }
+.sky-screen .intro-card { position: relative; z-index: 1; }
+.sky-screen.sky-in .intro-card { animation: op-menu-in 1.5s 0.5s ease both; }
+.sky-screen .tagline { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
 @keyframes op-menu-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 /* messages from earlier visitors, drifting beside the menu */
@@ -526,7 +545,7 @@ body.menu-in #intro .intro-card, body.menu-in #intro .intro-notes { animation: o
 @media (max-width: 900px) { .intro-notes { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .op-sky, .op-press, .op-caret, .in-track, body.menu-in #intro .intro-card, body.menu-in #intro .intro-notes { animation: none; }
+  .op-sky, .op-press, .op-caret, .in-track, .sky-screen.sky-in .intro-card, body.menu-in #intro .intro-card, body.menu-in #intro .intro-notes { animation: none; }
   .op-black, .op-black.on { transition: none; }
   .intro-notes { overflow-y: auto; }
 }

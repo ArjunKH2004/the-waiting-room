@@ -165,6 +165,9 @@ export class AudioEngine {
     Object.assign(el, { preload: 'auto', crossOrigin: 'anonymous' });
     el.addEventListener('error', () => {
       console.error('[Audio] Music failed to load:', el.currentSrc, el.error);
+      // try the song again in a few seconds (a dropped connection shouldn't mean silence until the next song)
+      clearTimeout(this.musicRetry);
+      this.musicRetry = setTimeout(() => { this.musicTrack = -1; this.musicResync?.(); }, 5000);
     });
     // a song finished a moment before the shared clock says so: move on straight away
     el.addEventListener('ended', () => this.musicResync?.());
@@ -258,8 +261,10 @@ export class AudioEngine {
     const want = pos - song.start;
     if (i !== this.musicTrack) {
       // next song (or a requested one): only the song that's playing is downloaded
+      // and it starts where the shared clock is (a media fragment), not at 0:00 and then a jump.
       this.musicTrack = i;
-      el.src = assetUrl(song.url);
+      this.lastSeekAt = performance.now();
+      el.src = `${assetUrl(song.url)}#t=${Math.max(0, want).toFixed(1)}`;
     }
 
     if (this.settings.music <= 0 || state?.paused) {

@@ -106,6 +106,27 @@ export function closeOpening() {
   setTimeout(() => root.remove(), 1000);
 }
 
+/**
+ * The same starry sky behind a full-screen page (the goodbye screen): the still at once, the
+ * moving sky once it plays, and the 3D lounge stops drawing underneath. Returns a function that
+ * takes it away again.
+ */
+export function skyBackdrop(section) {
+  const sky = section.querySelector('.op-sky');
+  section.style.backgroundImage = `url("${assetUrl('/sky/starry-night-still.jpg')}")`;
+  document.body.classList.add('opening-on');
+  if (sky && !reduceMotion()) {
+    if (!sky.getAttribute('src')) {
+      sky.crossOrigin = 'anonymous';
+      sky.src = assetUrl(sky.canPlayType('video/webm; codecs="vp9"') ? '/sky/starry-night-loop.webm' : '/sky/starry-night-loop.mp4');
+      sky.addEventListener('playing', () => section.classList.add('sky-on'), { once: true });
+    }
+    sky.play().catch(() => {});
+  }
+  section.classList.remove('sky-in'); void section.offsetWidth; section.classList.add('sky-in');
+  return () => { sky?.pause(); document.body.classList.remove('opening-on'); };
+}
+
 /** Show the opening; resolves once the visitor has come in (or right away if it can't run). */
 export function runOpening() {
   const root = document.getElementById('opening');

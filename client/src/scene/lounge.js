@@ -2,6 +2,7 @@
 // coffee corner, signage. Everything is procedural so it loads instantly;
 // see docs/ASSETS.md for replacing pieces with GLB models.
 import * as THREE from 'three';
+import { mergeStatic } from './mergeStatic.js';
 import { uiFont } from '../fonts.js';
 import { buildPiano } from './piano.js';
 import { buildGames } from './games.js';
@@ -387,6 +388,9 @@ export function buildLounge() {
     const d = new THREE.Mesh(downGeo, downlightMat); d.position.set(x + 2, H - 0.012, z); group.add(d);
     const r = new THREE.Mesh(rimGeo, M.frame); r.position.set(x + 2, H - 0.011, z); group.add(r);
   }
+
+  // the hundreds of plain, unmoving boxes and discs above become a few dozen meshes
+  mergeStatic(group, [reflect, glass, hourHand, minHand, screen, ...doorLeaves]);
 
   return {
     group, colliders, boards, piano, games, tv, glass: { glassMat, reflectMat, reflect },

@@ -94,11 +94,16 @@ Decisions made where the brief left room, and why.
   90 s), nods or sighs now and then, turns to the machine to brew (1.5 s) and hands over the cup.
 
 ## Music
-- **Source:** five separate songs (owner-supplied), replacing an earlier 17-minute mix with timestamps. Each is
+- **Source:** six separate songs (owner-supplied), replacing an earlier 17-minute mix with timestamps. Each is
   processed offline (`scripts/process-music.sh`): slowed 10%, high-pass 200 Hz, low-pass 4 kHz, +2.5 dB at 1.5 kHz,
   a convolution hall reverb (generated impulse response: 60 ms pre-delay, ~5 s decay, damped highs, independent
-  left/right; wet 0 dB, dry -12 dB), levelled to -20 LUFS, 80 kbps MP3 (1.4-2.9 MB each, 11 MB in all). Baking the
+  left/right; wet 0 dB, dry -12 dB), levelled to -20 LUFS, 64 kbps MP3 (1.1-2.3 MB each, 9.3 MB in all). Baking the
   effects in costs nothing at run time. Optional echo and mono were left out: the reverb already fills the space.
+- **Sync fixes:** a song request is anchored at the client's own clock if the server's timestamp is
+  ahead of it (otherwise a slightly slow clock lands on the last moment of the previous song and
+  loads it first); a new song's file is loaded with a `#t=` media fragment so it starts at the shared
+  position instead of at 0:00 and then jumping; a file that fails to load is retried after 5 s.
+  Music actions are limited to 3 per visitor per 10 s (1 was too strict: pause then pick a song failed).
 - **One timeline:** the playlist is treated as one long loop (each song's `start` is the sum of the durations before
   it), so the shared position and song requests work as they did with the mix. The client plays one song at a time,
   switching files at song boundaries and seeking within the current one; only that song is downloaded. It plays through the ambience bus at 50% by default, with its own Music slider; 0 stops it.
@@ -241,3 +246,15 @@ Decisions made where the brief left room, and why.
 ## Debugging
 - `window.__waitingRoom` exposes the app in the browser console. Setting `__waitingRoom.debugPhase = 0.9` previews
   a time of day locally (0 = midnight, 0.5 = noon). It only affects your own view.
+
+## Lighter frames and downloads (December)
+- **Static merge:** the lounge's plain, unmoving meshes (walls, strips, frames, downlights...) are joined into one
+  mesh per material at build time (`scene/mergeStatic.js`). Anything referenced later, see-through, layered or
+  interactive is left alone. Draw calls per frame went from about 1,150 to about 750 together with the next two.
+- **Depth:** a reversed float depth buffer where `EXT_clip_control` exists (Chrome, Edge, Firefox), else the
+  logarithmic one as before. The logarithmic buffer writes depth in every fragment shader, which turns off the
+  GPU's early depth test, so every hidden surface was lit in full. The painted sky's far-plane trick has a
+  reversed-depth branch.
+- **Shadows:** the sun's shadow map is redrawn every other frame.
+- **Downloads:** sky loop 854x480 (about 3 MB, was 4), songs 64 kbps (9.3 MB for six, was 11.6 for five),
+  announcements 48 kbps mono (1 MB, was 3), the chalk font without hinting.

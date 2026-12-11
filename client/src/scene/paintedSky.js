@@ -12,7 +12,12 @@ varying vec3 vDir;
 void main() {
   vDir = normalize((modelMatrix * vec4(position, 1.0)).xyz - cameraPosition);
   vec4 p = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+  // on the far plane: depth 1, or 0 with a reversed depth buffer
+#ifdef USE_REVERSED_DEPTH_BUFFER
+  gl_Position = vec4(p.xy, 0.0, p.w);
+#else
   gl_Position = p.xyww;
+#endif
 }`;
 
 const fragmentShader = /* glsl */`

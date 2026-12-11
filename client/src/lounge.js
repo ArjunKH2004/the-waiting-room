@@ -14,7 +14,7 @@ import { watchForUpdates } from './updater.js';
 import { setupKiosk, setupArchive, setupPeople, setupSound, setupLeanBean, openDialog } from './ui/panels.js';
 import { MUSIC, formatStamp } from '../../shared/music.js';
 import { DEFAULT_CLOCK } from '../../shared/timeline.js';
-import { closeOpening } from './ui/opening.js';
+import { closeOpening, skyBackdrop } from './ui/opening.js';
 import { fillIntroNotes } from './ui/introNotes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -158,7 +158,7 @@ async function boot() {
   // The goodbye screen's Credits window shows the same text as the Credits tab in Options.
   $('cr-body').replaceChildren(...[...document.querySelector('.o-credits').children].map((n) => n.cloneNode(true)));
   // Leaving: fade the lounge out, show a few lines one after another, then the goodbye screen.
-  let leaving = false;
+  let leaving = false, dropSky = null;
   $('o-leave').onclick = () => {
     if (leaving) return; leaving = true;
     closeOptions(); hud.hide();
@@ -167,6 +167,7 @@ async function boot() {
     app.leave();                       // you leave the lounge for everyone straight away
     setTimeout(() => {
       $('farewell').hidden = false;
+      dropSky = skyBackdrop($('farewell')); // the starry night again, not the empty lounge
       seq.classList.remove('on'); seq.classList.add('done');
       setTimeout(() => { seq.hidden = true; seq.classList.remove('done'); leaving = false; }, 900);
     }, 6200);
@@ -179,7 +180,7 @@ async function boot() {
     e.preventDefault(); e.returnValue = 'Do you want to stop waiting?';
     return e.returnValue;
   });
-  $('farewell-back').onclick = () => { $('farewell').hidden = true; enter(); };
+  $('farewell-back').onclick = () => { $('farewell').hidden = true; dropSky?.(); dropSky = null; enter(); };
   window.addEventListener('pagehide', () => net.leave());
   // A new deploy reloads open pages (at a calm moment: not mid-game, mid-message or in a menu).
   watchForUpdates({ isBusy: () => app.atGame?.() || app.atPiano?.() || document.body.classList.contains('options-open') || app.hud.bubbleOpen, notice: (t) => hud.notice(t), net });

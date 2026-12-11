@@ -489,7 +489,7 @@
         <dt>Letter typeface</dt>
         <dd>Bright Chalk by Misti's Fonts, used under licence (the opening letter and the visitors' messages beside the arrival screen).</dd>
         <dt>Music</dt>
-        <dd>"Last Christmas" by Wham!, "All I Want For Christmas Is You" by Mariah Carey, "Let It Snow! Let It Snow! Let It Snow!" by Frank Sinatra, "Feliz Navidad" by José Feliciano and "Rockin' Around The Christmas Tree" by Brenda Lee, played as if in an empty mall. All rights belong to their owners.</dd>
+        <dd>"Last Christmas" by Wham!, "All I Want For Christmas Is You" by Mariah Carey, "Jingle Bell Rock" by Bobby Helms, "Let It Snow! Let It Snow! Let It Snow!" by Frank Sinatra, "Feliz Navidad" by José Feliciano and "Rockin' Around The Christmas Tree" by Brenda Lee, played as if in an empty mall. All rights belong to their owners.</dd>
         <dt>Announcement chime</dt>
         <dd>A recorded airport PA chime, supplied by the project team.</dd>
         <dt>3D engine</dt>
@@ -524,8 +524,8 @@
     <div class="panel">
       <header><h2 id="lb-title">LeanBean <span class="muted">· barista</span></h2><button class="close" id="lb-close" aria-label="Close">×</button></header>
       <p id="lb-line" class="lb-line"></p>
-      <div class="row"><button type="button" id="lb-coffee" class="primary">Get a coffee</button><button type="button" id="lb-pause" class="ghost">Pause the music</button><button type="button" id="lb-lights" class="ghost">Turn the lights off</button></div>
-      <h3>Ask LeanBean to play</h3>
+      <div class="lb-actions"><button type="button" id="lb-coffee" class="primary">Get a coffee</button><button type="button" id="lb-pause" class="ghost">Pause music</button><button type="button" id="lb-lights" class="ghost">Lights off</button></div>
+      <h3 class="lb-head">Request a song</h3>
       <p class="muted lb-note">Everyone in this lounge hears the same song.</p>
       <ol id="lb-tracks" class="lb-tracks"></ol>
     </div>
@@ -546,7 +546,9 @@
     <p data-at="4.2" class="exit-last">Safe travels, wherever you are going.</p>
   </div>
 
-  <section id="farewell" class="screen" hidden>
+  <section id="farewell" class="screen sky-screen" hidden>
+    <video class="op-sky" muted loop playsinline preload="none" aria-hidden="true"></video>
+    <div class="op-veil" aria-hidden="true"></div>
     <div class="intro-card">
       <h1 class="logo-title small"><svg class="logo" viewBox="0 0 997.2 438" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The Waiting Room">
 <rect x="56.625" y="158.889" width="884.009" height="213.15" stroke="#303030" stroke-width="5"/>

@@ -240,13 +240,17 @@ export function setupLeanBean({ getMusicTrack, getCup, onCoffee, onTrack, isPaus
       const cup = getCup();
       $('lb-coffee').textContent = cup ? 'Hand back your cup' : 'Get a coffee';
       $('lb-coffee').onclick = () => { dlg.close(); onCoffee(); };
-      $('lb-pause').textContent = isPaused() ? 'Resume the music' : 'Pause the music';
+      $('lb-pause').textContent = isPaused() ? 'Resume music' : 'Pause music';
       $('lb-pause').onclick = () => { dlg.close(); onTogglePause(); };
-      $('lb-lights').textContent = isLightsOff() ? 'Turn the lights back on' : 'Turn the lights off';
+      $('lb-lights').textContent = isLightsOff() ? 'Lights on' : 'Lights off';
       $('lb-lights').onclick = () => { dlg.close(); onToggleLights(); };
       const cur = isPaused() ? -1 : getMusicTrack();
       $('lb-tracks').replaceChildren(...MUSIC.tracks.map((t, i) => {
-        const b = el('button', { type: 'button' }, el('span', { textContent: t.title }), el('span', { className: 'stamp', textContent: t.artist || '' }));
+        const b = el('button', { type: 'button' },
+          el('span', { className: 'lb-no', textContent: String(i + 1) }),
+          el('span', { className: 'lb-song' }, el('span', { className: 'lb-title', textContent: t.title }), el('span', { className: 'lb-artist', textContent: t.artist || '' })),
+          el('span', { className: 'lb-time', textContent: formatStamp(t.duration) }));
+        if (i === cur) b.title = 'Playing now';
         b.setAttribute('aria-current', String(i === cur));
         b.onclick = () => { dlg.close(); onTrack(i); };
         return el('li', {}, b);
