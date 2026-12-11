@@ -272,28 +272,30 @@ export function createCore({ env, db, secret, log = console, announcerStore }) {
    * needs GITHUB_TOKEN (read-only).
    */
   const repo = env.GITHUB_REPO || 'ArjunKH2004/the-waiting-room';
-  const commits = { n: null, at: 0, busy: false };
+  const commits = { n: null, at: 0, busy: false, error: null, wait: 15 * 60_000 };
   db.getSetting?.('commits').then((v) => { if (commits.n === null && Number(v) > 0) commits.n = Number(v); }).catch(() => {});
   function refreshCommits() {
-    if (commits.busy || Date.now() - commits.at < 15 * 60_000 || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return;
+    if (commits.busy || Date.now() - commits.at < commits.wait || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return;
     commits.busy = true; commits.at = Date.now();
     const headers = { 'User-Agent': 'the-waiting-room', Accept: 'application/vnd.github+json' };
     if (env.GITHUB_TOKEN) headers.Authorization = `Bearer ${env.GITHUB_TOKEN}`;
     fetch(`https://api.github.com/repos/${repo}/commits?sha=main&per_page=1`, { headers })
       .then(async (r) => {
-        if (!r.ok) throw new Error(`GitHub ${r.status}`);
+        if (!r.ok) throw new Error(`GitHub ${r.status}${r.status === 403 || r.status === 429 ? ' (rate limit: set GITHUB_TOKEN)' : r.status === 404 ? ' (no such public repo: check GITHUB_REPO, or set GITHUB_TOKEN)' : ''}`);
         // one commit a page, so the last page's number is the count
         const last = (r.headers.get('link') || '').match(/[?&]page=(\d+)>; rel="last"/);
         const n = last ? Number(last[1]) : (await r.json()).length;
         if (n > 0) { commits.n = n; await db.setSetting?.('commits', String(n)); }
+        commits.error = null; commits.wait = 15 * 60_000;
       })
-      .catch((e) => log.warn?.(`commit count: ${e.message}`))
+      .catch((e) => { commits.error = e.message; commits.wait = 2 * 60_000; log.warn?.(`commit count: ${e.message}`); })
       .finally(() => { commits.busy = false; });
   }
   refreshCommits();
 
   return {
     config, world, db, fmt, corsHeaders, sweepLimits, connection,
+    commitStatus: () => ({ commits: commits.n, commitsError: commits.error }),
     async handleApi(r) {
       try { return await handleApi(r); }
       catch (err) {

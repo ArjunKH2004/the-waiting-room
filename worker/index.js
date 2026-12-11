@@ -41,7 +41,7 @@ export class WaitingRoom extends DurableObject {
       return new Response(null, { status: 101, webSocket: client });
     }
     if (url.pathname === '/healthz') {
-      return Response.json({ ok: true, db: 'd1', ...this.core.world.counts() });
+      return Response.json({ ok: true, db: 'd1', ...this.core.world.counts(), ...this.core.commitStatus() });
     }
     const out = await this.core.handleApi({
       method: request.method,

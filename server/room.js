@@ -31,6 +31,25 @@ class Lounge {
   }
 }
 
+/**
+ * The visiting-history board, newest first: back-to-back visits from the same browser (the
+ * visitor id it keeps, whatever name they gave) become one row - under their latest name, in at
+ * the first arrival, out at the last departure (or still waiting) - so someone popping in and
+ * out doesn't fill the board with their name.
+ */
+export function mergeRepeatVisits(rows) {
+  const out = [];
+  for (const v of rows) {
+    const prev = out[out.length - 1]; // the newer neighbour
+    if (prev && prev.visitorHash && prev.visitorHash === v.visitorHash) {
+      prev.arrivedAt = v.arrivedAt;   // older arrival; prev keeps its own (newest) departure
+      continue;
+    }
+    out.push({ ...v });
+  }
+  return out;
+}
+
 export class World {
   constructor({ db, log = console, fmt = null }) {
     this.db = db;
@@ -205,7 +224,7 @@ export class World {
     });
   }
   async refreshVisits() {
-    this.visitsCache = await this.db.recentVisits(12);
+    this.visitsCache = mergeRepeatVisits(await this.db.recentVisits(60)).slice(0, 12);
     try { this.visitStats = await this.db.visitStats?.() || this.visitStats; } catch (e) { this.log.error?.(e); }
     this.broadcastAll({ t: 'visits', visits: this.publicVisits(), stats: this.visitStats });
   }

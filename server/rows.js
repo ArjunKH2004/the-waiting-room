@@ -17,7 +17,7 @@ export function norm(r) {
 }
 
 export function normVisit(r) {
-  return { id: Number(r.id), name: r.name, arrivedAt: new Date(r.arrived_at).toISOString(), leftAt: r.left_at ? new Date(r.left_at).toISOString() : null };
+  return { id: Number(r.id), name: r.name, visitorHash: r.visitor_hash || null, arrivedAt: new Date(r.arrived_at).toISOString(), leftAt: r.left_at ? new Date(r.left_at).toISOString() : null };
 }
 export function dedupe(rows) {
   const seen = new Set();

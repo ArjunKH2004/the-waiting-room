@@ -69,7 +69,7 @@ export class D1Store {
   async renameVisit(id, name) { await this.run(`UPDATE visits SET name = ? WHERE id = ?`, name, id); }
   async endVisit(id) { await this.run(`UPDATE visits SET left_at = ? WHERE id = ? AND left_at IS NULL`, nowIso(), id); }
   async closeOpenVisits() { await this.run(`UPDATE visits SET left_at = ? WHERE left_at IS NULL`, nowIso()); }
-  async recentVisits(limit) { return (await this.all(`SELECT id, name, arrived_at, left_at FROM visits ORDER BY id DESC LIMIT ?`, limit)).map(normVisit); }
+  async recentVisits(limit) { return (await this.all(`SELECT id, name, visitor_hash, arrived_at, left_at FROM visits ORDER BY id DESC LIMIT ?`, limit)).map(normVisit); }
   async visitStats() { const [r] = await this.all(`SELECT COUNT(*) AS visits, COUNT(DISTINCT visitor_hash) AS people FROM visits`); return { visits: Number(r?.visits || 0), people: Number(r?.people || 0) }; }
   // settings + announcement cache
   async getSetting(k) { return (await this.first(`SELECT v FROM settings WHERE k = ?`, k))?.v ?? null; }

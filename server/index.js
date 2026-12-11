@@ -116,7 +116,7 @@ export async function createServer(opts = {}) {
   // ------------------------------------------------------------ http server
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://local');
-    if (url.pathname === '/healthz') return send(res, { status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ok: true, db: db.kind, ...world.counts() }) });
+    if (url.pathname === '/healthz') return send(res, { status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ok: true, db: db.kind, ...world.counts(), ...core.commitStatus() }) });
     if (url.pathname.startsWith('/api/')) {
       const out = await core.handleApi({ method: req.method, url, header: (n) => req.headers[n.toLowerCase()], json: (max) => readJson(req, max), ip: clientIp(req) });
       return send(res, { ...out, headers: { ...out.headers, ...core.corsHeaders(req.headers.origin) } });
