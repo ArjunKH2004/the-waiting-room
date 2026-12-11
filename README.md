@@ -172,9 +172,11 @@ In front of the message wall, a little wooden stand with a garland counts down t
 (DD:HH:MM:SS IST, by the shared server clock, to midnight in the lounge's time zone). On New Year's Day it flashes
 HAPPY NEW YEAR 2027!, and from 2 January it's gone by itself (`client/src/scene/countdown.js`).
 
-**Update count.** The opening screen shows "update #N" in the top-right corner: how many times the site has been
-deployed. Each build gets a new id (`version.json`); when the server starts with one it hasn't seen, it adds one to
-the count kept in the `settings` table (`updates`, with the last id in `build`). Restarts without a deploy don't count.
+**Update count.** The opening screen shows "update #N" in the top-right corner: the number of commits on the GitHub
+repo's `main` branch (every "Upload files" counts). The server asks GitHub's API at most every 15 minutes and keeps the
+last answer in the `settings` table (`commits`) for when GitHub can't be reached; until it has a number, the tag is
+hidden. `GITHUB_REPO` (default `ArjunKH2004/the-waiting-room`) picks the repo; a private repo needs `GITHUB_TOKEN`
+(read-only; on Cloudflare: `npx wrangler secret put GITHUB_TOKEN`).
 
 **Santa.** From 1 December to 6 January, on about seven in-world nights in ten, Santa's sleigh flies once across the
 sky outside the windows at some moment between 21:00 and 04:00: eight reindeer and Rudolph (nose aglow) out in front,

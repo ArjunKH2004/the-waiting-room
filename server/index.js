@@ -37,7 +37,6 @@ export async function createServer(opts = {}) {
   config.port = Number(env.PORT || 8787);
   config.host = env.HOST || '0.0.0.0';
   config.staticDir = env.STATIC_DIR || path.join(ROOT, 'client/dist');
-  try { core.noteBuild(JSON.parse(fs.readFileSync(path.join(config.staticDir, 'version.json'), 'utf8')).build); } catch {} // no build yet (npm run dev)
   const sweeper = setInterval(core.sweepLimits, 60_000);
 
   const clientIp = (req) => (config.trustProxy && (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']?.split(',')[0].trim())) || req.socket.remoteAddress || '?';

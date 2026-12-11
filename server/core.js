@@ -96,7 +96,7 @@ export function createCore({ env, db, secret, log = console, announcerStore }) {
 
     if (p === '/api/config' && m === 'GET') {
       const stats = await db.stats();
-      return J(200, { voice: await announcer.available(), timeZone: config.timeZone, tz: fmt(new Date().toISOString()).tz, clock: config.clock, limits: LIMITS, serverTime: Date.now(), stats, counts: world.counts(), updates });
+      return J(200, { voice: await announcer.available(), timeZone: config.timeZone, tz: fmt(new Date().toISOString()).tz, clock: config.clock, limits: LIMITS, serverTime: Date.now(), stats, counts: world.counts(), updates: (refreshCommits(), commits.n) });
     }
     // Announcement audio for a timeline slot (ElevenLabs, cached). Only the current
     // and next slot can be requested, which bounds generation to what is actually played.
@@ -265,23 +265,35 @@ export function createCore({ env, db, secret, log = console, announcerStore }) {
   }
 
   /**
-   * The number of times the site has been updated (deployed): every build gets a new id
-   * (version.json), so when the server starts with a build it hasn't seen before, the count
-   * goes up by one. Restarts without a deploy don't count. Shown on the opening screen.
+   * How many times the site has been updated: the number of commits on the GitHub repo's main
+   * branch (each "Upload files" is one). Asked of GitHub's API at most every 15 minutes, in the
+   * background so /api/config never waits for it; the last answer is kept in the settings table
+   * for when GitHub can't be reached. GITHUB_REPO (owner/name) picks the repo; a private repo
+   * needs GITHUB_TOKEN (read-only).
    */
-  let updates = null;
-  async function noteBuild(build) {
-    try {
-      if (!build || !db.getSetting) return;
-      const last = await db.getSetting('build');
-      let n = Number(await db.getSetting('updates')) || 0;
-      if (last !== build) { n += 1; await db.setSetting('updates', String(n)); await db.setSetting('build', build); }
-      updates = n;
-    } catch (e) { log.warn?.(`update count: ${e.message}`); }
+  const repo = env.GITHUB_REPO || 'ArjunKH2004/the-waiting-room';
+  const commits = { n: null, at: 0, busy: false };
+  db.getSetting?.('commits').then((v) => { if (commits.n === null && Number(v) > 0) commits.n = Number(v); }).catch(() => {});
+  function refreshCommits() {
+    if (commits.busy || Date.now() - commits.at < 15 * 60_000 || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return;
+    commits.busy = true; commits.at = Date.now();
+    const headers = { 'User-Agent': 'the-waiting-room', Accept: 'application/vnd.github+json' };
+    if (env.GITHUB_TOKEN) headers.Authorization = `Bearer ${env.GITHUB_TOKEN}`;
+    fetch(`https://api.github.com/repos/${repo}/commits?sha=main&per_page=1`, { headers })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`GitHub ${r.status}`);
+        // one commit a page, so the last page's number is the count
+        const last = (r.headers.get('link') || '').match(/[?&]page=(\d+)>; rel="last"/);
+        const n = last ? Number(last[1]) : (await r.json()).length;
+        if (n > 0) { commits.n = n; await db.setSetting?.('commits', String(n)); }
+      })
+      .catch((e) => log.warn?.(`commit count: ${e.message}`))
+      .finally(() => { commits.busy = false; });
   }
+  refreshCommits();
 
   return {
-    config, world, db, fmt, corsHeaders, sweepLimits, connection, noteBuild,
+    config, world, db, fmt, corsHeaders, sweepLimits, connection,
     async handleApi(r) {
       try { return await handleApi(r); }
       catch (err) {
