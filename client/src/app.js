@@ -24,6 +24,7 @@ import { createCoopUi } from './ui/coop.js';
 import { createNotesUi } from './ui/notes.js';
 import { buildWeather } from './scene/weather.js';
 import { buildSeatNotes, buildTeaTables } from './scene/seatExtras.js';
+import { SIPS } from './scene/coffeeCup.js';
 import { WEATHER_KINDS, weatherWords } from '../../shared/weather.js';
 
 // Piano keys (physical key positions, so it works on any keyboard layout), one continuous
@@ -267,6 +268,7 @@ export class App {
       if (k === 'e') this.interact();
       else if (k === 'enter') { e.preventDefault(); document.body.classList.remove('ui-hidden'); document.exitPointerLock?.(); this.hud.focusChat(); }
       else if (['1', '2', '3', '4', '5'].includes(k)) this.emote(['wave', 'nod', 'shrug', 'sigh', 'dance'][Number(k) - 1]);
+      else if (k === '6') this.sip();
       else if (k === 'p') this.hud.openPeople();
       else if (k === 'm') { this.audio.set('muted', !this.audio.settings.muted); this.hud.notice(this.audio.settings.muted ? 'Sound off' : 'Sound on'); }
       else if (k === 'h' || k === '?') this.hud.openHelp();
@@ -794,6 +796,15 @@ export class App {
     this.audio.sfx('jump');
     this.cleaner.react('jump', s);
   }
+  /** A sip of the coffee in your hand (key 6, or the Sip button). */
+  sip() {
+    const s = this.self; if (!s) return;
+    if (!s.cup) { this.hud.notice('No coffee in hand. LeanBean at the coffee corner will make you one.'); return; }
+    if (s.avatar.cupEmpty) { this.hud.notice('Your cup is empty. Hand it back to LeanBean for another.'); return; }
+    if (s.avatar.body.emote) return; // one thing at a time
+    this.emote('sip');
+    if (s.avatar.mug.fill <= 1 / SIPS + 0.001) setTimeout(() => this.hud.notice('That was the last of it. LeanBean will happily pour another.'), 2200);
+  }
   emote(e) { if (!this.self) return; this.self.avatar.playEmote(e); this.net.send({ t: 'emote', e }); this.audio.sfx(e); this.cleaner.react(e, this.self); }
 
   /** How loud, and from which side, a sound at (x, z) is for us: quieter with distance. */
@@ -1206,6 +1217,9 @@ export class App {
     const phase = this.debugPhase ?? dayPhase(now, this.clock); // debugPhase: console-only override for testing
     const env = this.day.update(phase, time);
     this.updateGroundShadows();
+    // the Sip button shows while you have a coffee in hand
+    const sipOk = !!this.self?.cup && this.mode === 'lounge';
+    if (sipOk !== this.sipShown) { this.sipShown = sipOk; const btn = document.querySelector('[data-emote="sip"]'); if (btn) btn.hidden = !sipOk; }
     this.exterior.update(dt, env);
     this.tree.update(dt, env);
     this.pillarLights.update(dt, env);

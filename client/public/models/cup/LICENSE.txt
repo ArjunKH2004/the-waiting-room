@@ -1,0 +1,3 @@
+coffee_cup.glb is the coffee cup from "11 Common Household Items" by Drummyfish
+(https://opengameart.org/content/11-common-household-items), released under
+CC0 1.0 Universal (public domain). Converted OBJ -> glTF with obj2gltf; texture reduced to 128 px.

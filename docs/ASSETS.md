@@ -16,6 +16,9 @@ those two files, and add a label in `client/src/ui/avatarEditor.js`.
 - `client/src/scene/aircraft.js` - `makePlane()` returns a group with the nose along +z and origin at the wheels.
   Return a loaded model instead, and keep the `lights` sprites.
 - `client/src/scene/textures.js` - canvas textures (terrazzo, carpet, signage, runway markings).
+- `client/public/models/cup/coffee_cup.glb` - the coffee mug (CC0, see the LICENSE.txt beside it). To swap it, keep
+  it upright and update the model-space numbers at the top of `client/src/scene/coffeeCup.js` (base, rim, body
+  centre and radius); the code scales it to the hand, turns the handle towards the hand and fills it with coffee.
 
 ## Sky (`client/public/sky/`)
 `starry-night-loop.webm` (VP9) and `starry-night-loop.mp4` (H.264), a 60-second seamless loop at 960x540 (about 4 MB each:

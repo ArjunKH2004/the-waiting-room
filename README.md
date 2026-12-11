@@ -58,6 +58,7 @@ npm test
 | Scroll | camera closer / further |
 | Enter | talk in the chat box |
 | 1 – 5 | wave, nod, shrug, sigh, dance |
+| 6 (with a coffee) | take a sip |
 | N (seated) | leave a note tucked into your seat for the next person, or read the one that's there |
 | E / click on what the crosshair points at | sit, take a coffee from LeanBean, use the kiosk, read a board |
 | R | message archive |
@@ -178,6 +179,12 @@ close, greet them, and brew a coffee when asked. LeanBean is not a visitor: they
 are never counted or shown on the people boards. They speak in a babbling, Animal Crossing-style voice, synthesised
 letter by letter, heard only near the counter. Everyone, LeanBean included, wears a nametag.
 
+**Coffee.** LeanBean pours it into a ceramic mug (a CC0 model, `client/public/models/cup/`) that steams while it's
+hot: full wisps for the first two minutes, gentler as it cools. Press 6 (or the Sip button that appears) to lift
+it to your lips and drink; everyone nearby sees it, hears a quiet slurp, and your face brightens. Each sip lowers
+the coffee in the mug; after six it's empty, the steam stops, and LeanBean will take the cup back and pour another.
+The server only shares a sip from someone holding a cup (`client/src/scene/coffeeCup.js`, `blocky.js` "sip").
+
 **Board games.** On the left-hand carpet there is a chess table for two and a ludo table for four. Sit down
 (E) to play: a board appears where you click your moves, and the same game is drawn on the table top for anyone
 walking past. The server keeps each lounge's games and checks every move (full chess rules, including castling,
@@ -255,6 +262,8 @@ Also shown in the app (Credits, on the arrival screen and in Help).
 - **Typefaces:** [Mona Sans](https://github.com/github/mona-sans) by GitHub (SIL Open Font License 1.1) for the
   interface; Bright Chalk by Misti's Fonts, used under licence, for the opening letter and the visitors' messages on
   the arrival screen (`client/src/fonts/`, see `LICENSE.txt` there).
+- **Coffee mug:** the coffee cup from [11 Common Household Items](https://opengameart.org/content/11-common-household-items)
+  by Drummyfish (OpenGameArt), CC0, converted to glTF with a smaller texture (`client/public/models/cup/`).
 - **Aircraft:** [Jet airplane](https://opengameart.org/content/jet-airplane) by weirdybeardyman (OpenGameArt),
   CC0, converted to glTF (`client/public/models/aircraft/`).
 - **Music:** "Christmas music, but you're in an empty mall", a mix supplied by the project team

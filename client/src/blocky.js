@@ -434,6 +434,19 @@ export class BlockyBody {
           this.chest.rotation.z = sway * env; this.chest.rotation.x += 0.12 * env;
           this.head.rotation.y = 0.85 * env; this.head.rotation.z = 0.18 * env; this.head.rotation.x = 0.1 * env; break;
         }
+        case 'sip': {
+          // lift the mug to the lips (0-0.7 s), tip it and drink with the head back a little,
+          // then lower it again (1.6-2.3 s)
+          const ease = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+          const C = this.arms[1]; // the hand with the cup
+          const up = ease(0, 0.7, t) * (1 - ease(1.6, 2.3, t));
+          const drink = ease(0.65, 0.95, t) * (1 - ease(1.45, 1.75, t));
+          C.sh.rotation.x = THREE.MathUtils.lerp(C.sh.rotation.x, -1.72, up);
+          C.sh.rotation.z = THREE.MathUtils.lerp(C.sh.rotation.z, -C.side * 0.42, up);
+          this.sipTilt = drink;
+          this.head.rotation.x -= 0.22 * drink;
+          this.chest.rotation.x -= 0.04 * drink; break;
+        }
         case 'sigh': {
           const k = Math.sin(Math.min(1, t / 2.4) * Math.PI);
           this.chest.position.y += k * 0.03;
@@ -442,6 +455,13 @@ export class BlockyBody {
         }
       }
       if (t > len + 0.2) this.emote = null;
+    }
+    // The cup stays upright whatever the arm is doing (it hangs off the hand), and tips
+    // towards the lips while sipping.
+    if (this.holdingCup) {
+      const C = this.arms[1];
+      if (this.emote !== 'sip') this.sipTilt = 0;
+      this.cupAnchor.rotation.set(-C.sh.rotation.x - (this.sipTilt || 0) * 0.95, 0, -C.sh.rotation.z);
     }
   }
 

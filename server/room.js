@@ -292,6 +292,7 @@ export class World {
 
   onEmote(p, { e }) {
     if (!EMOTES.includes(e)) return;
+    if (e === 'sip' && !p.cup) return; // nothing to sip
     if (this.emoteLimiter.take(p.visitorHash)) return;
     p.lounge.send({ t: 'emote', id: p.id, e });
   }

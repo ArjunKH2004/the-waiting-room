@@ -1,24 +1,22 @@
 // A visitor in the lounge: the blocky character plus a name label, speech bubble
-// and an optional paper cup.
+// and an optional coffee mug (steaming, with a sip animation).
 import * as THREE from 'three';
+import { makeCup, makeSteam, SIPS } from './scene/coffeeCup.js';
 import { uiFont } from './fonts.js';
 import { BlockyBody } from './blocky.js';
 import { DEFAULT_LOOK, validateLook } from '../../shared/avatar.js';
 
-const cupMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.6 });
-const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x8a5a3c, roughness: 0.8 });
-const cupGeo = new THREE.BoxGeometry(0.08, 0.11, 0.08);
-const sleeveGeo = new THREE.BoxGeometry(0.085, 0.04, 0.085);
-
 // The face each emote wears (see pixelArt.js EXPRESSIONS); two-person emotes are all happy.
 const EMOTE_FACE = {
   wave: 'happy', nod: 'happy', dance: 'happy', jump: 'happy',
-  shrug: 'tired', sigh: 'sad',
+  shrug: 'tired', sigh: 'sad', sip: 'happy',
   handshake: 'happy', highfive: 'happy', fistbump: 'happy', hug: 'happy',
 };
 // How long (seconds) the face keeps that mood after the emote ends, before easing back to
 // neutral: a feeling outlasts the gesture. A plain jump only brightens the face briefly.
 const FACE_LINGER = { happy: 6, sad: 8, tired: 6 };
+// Coffee: how long it steams at full strength, then cools to a gentler steam (seconds).
+const HOT_FOR = 120, COOL_BY = 420;
 const JUMP_LINGER = 1.5;
 
 function textSprite(text, { size = 34, bg = 'rgba(20,22,25,0.72)', fg = '#f1ece2', maxW = 420, scale = 0.0042 } = {}) {
@@ -88,8 +86,8 @@ export class Avatar {
     this.root = new THREE.Group();
     this.isSelf = isSelf;
     this.look = validateLook(look);
-    this.cup = new THREE.Mesh(cupGeo, cupMat); this.cup.castShadow = true; this.cup.visible = false;
-    const sl = new THREE.Mesh(sleeveGeo, sleeveMat); this.cup.add(sl);
+    this.mug = makeCup(); this.cup = this.mug.group; this.cup.visible = false;
+    this.steam = makeSteam(this.root);
     this.label = null; this.bubble = null; this.bubbleT = 0;
     this.shadow = new THREE.Mesh(blobGeo, blobMat);
     this.shadow.position.y = 0.022; this.shadow.renderOrder = 1; this.shadow.raycast = () => {};
@@ -156,8 +154,24 @@ export class Avatar {
     this.bubbleT = 6 + text.length * 0.05;
   }
 
-  setCup(on) { this.cup.visible = !!on; this.body.holdingCup = !!on; }
-  playEmote(e) { this.body.playEmote(e); }
+  setCup(on) {
+    if (on && !this.cup.visible) { this.mug.setFill(1); this.pouredAt = performance.now(); this.sipIn = 0; }
+    this.cup.visible = !!on; this.body.holdingCup = !!on;
+  }
+  get cupEmpty() { return this.cup.visible && this.mug.fill <= 0.001; }
+  /** Steam strength: full while fresh, cooling to a gentle wisp, none once the cup is empty. */
+  steamStrength() {
+    if (!this.cup.visible || this.mug.fill <= 0.001) return 0;
+    const age = (performance.now() - (this.pouredAt || 0)) / 1000;
+    return age < HOT_FOR ? 1 : Math.max(0.45, 1 - 0.55 * (age - HOT_FOR) / (COOL_BY - HOT_FOR));
+  }
+  playEmote(e) {
+    if (e === 'sip') {
+      if (!this.cup.visible || this.mug.fill <= 0.001) return;
+      this.sipIn = 1.15; // the coffee goes down as the cup tips at the lips
+    }
+    this.body.playEmote(e);
+  }
   playCoop(k, len) { this.body.playCoop(k, len); }
   tapKey(side, along) { this.body.tapKey(side, along); }
   setAway(away) { this.away = away; }
@@ -202,6 +216,8 @@ export class Avatar {
     if (this.dozing || this.zs?.length) this.updateZs(dt, state.sitting);
     state = this.dozing ? { ...state, doze: true, wiggle: false } : state;
     this.updateFace(dt);
+    if (this.sipIn > 0 && (this.sipIn -= dt) <= 0) this.mug.setFill(this.mug.fill - 1 / SIPS);
+    this.steam.update(dt, this.mug, this.steamStrength());
     const sighT = this.body.emote === 'sigh' ? this.body.emoteT : -1;
     this.body.update(dt, state);
     if (sighT >= 0 && sighT < BREATH_AT && this.body.emoteT >= BREATH_AT) this.breathe();

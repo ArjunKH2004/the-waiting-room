@@ -944,6 +944,10 @@ export class AudioEngine {
         noise(0, 0.9, { type: 'bandpass', f0: 1400, f1: 420, q: 0.9, vol: 0.22, attack: 0.18 }); break;
       case 'dance':  // a tiny four-note jingle
         [523, 659, 784, 1047].forEach((f, i) => tone(f, f, i * 0.11, 0.18, { type: 'triangle', vol: 0.17 })); break;
+      case 'sip':    // the mug lifted, a quiet slurp, a contented little breath
+        noise(0.75, 0.32, { type: 'bandpass', f0: 1900, f1: 900, q: 1.6, vol: 0.13, attack: 0.04 });
+        noise(1.25, 0.12, { type: 'bandpass', f0: 700, f1: 420, q: 1.2, vol: 0.09, attack: 0.01 });
+        noise(1.95, 0.45, { type: 'bandpass', f0: 1200, f1: 500, q: 0.8, vol: 0.08, attack: 0.08 }); break;
       case 'jump':   // springy "boing"
         tone(240, 560, 0, 0.16, { vol: 0.2 }); noise(0, 0.08, { f0: 900, vol: 0.08 }); break;
       // two-person actions: the sound lands when the hands meet

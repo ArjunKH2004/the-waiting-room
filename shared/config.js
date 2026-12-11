@@ -118,7 +118,7 @@ export const POINTS = {
   coffee: { x: 15, z: -10.3 },
 };
 
-export const EMOTES = ['wave', 'nod', 'shrug', 'sigh', 'dance', 'jump'];
+export const EMOTES = ['wave', 'nod', 'shrug', 'sigh', 'dance', 'jump', 'sip']; // sip: only with a coffee in hand
 
 // Two-person actions: one visitor offers, the other accepts, and both play it together.
 // gap: metres between the two (centre to centre); len: seconds the animation lasts.

@@ -74,7 +74,7 @@ async function boot() {
     tvChanged: () => { if ($('tvdlg').open) tvStatus(); },
     peopleChanged: () => people.refresh(), archiveLive: (m) => archive.live(m),
   });
-  for (const b of document.querySelectorAll('[data-emote]')) b.onclick = () => { app.emote(b.dataset.emote); b.blur(); };
+  for (const b of document.querySelectorAll('[data-emote]')) b.onclick = () => { if (b.dataset.emote === 'sip') app.sip(); else app.emote(b.dataset.emote); b.blur(); };
 
   // ---- Options: Identity & Appearance (changes apply live, a moment after the last click)
   let editor = null, applyTimer = 0;

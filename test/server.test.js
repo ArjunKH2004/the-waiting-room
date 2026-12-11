@@ -325,6 +325,25 @@ describe('multiplayer', () => {
     await until(() => c.inbox.find((m) => m.t === 'seat' && m.id === id && m.seat === seat.id));
   };
 
+  test('coffee: a sip is shared only with a cup in hand, and cups are only poured at the counter', async (t) => {
+    const s = await start({ SQLITE_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite') });
+    t.after(() => s.app.close());
+    const A = await connect(s, token(), 'Ann'); const wa = await until(() => A.inbox.find((m) => m.t === 'welcome'));
+    const B = await connect(s, token(), 'Ben'); await until(() => B.inbox.find((m) => m.t === 'welcome'));
+    const sips = () => B.inbox.filter((m) => m.t === 'emote' && m.e === 'sip' && m.id === wa.id).length;
+    A.ws.send(JSON.stringify({ t: 'emote', e: 'sip' }));           // nothing to sip yet
+    A.ws.send(JSON.stringify({ t: 'cup', on: true }));             // far from the counter: no cup
+    A.ws.send(JSON.stringify({ t: 'emote', e: 'wave' }));          // a marker: everything before it has been handled
+    await until(() => B.inbox.find((m) => m.t === 'emote' && m.e === 'wave'));
+    assert.equal(sips(), 0);
+    assert.equal(B.inbox.some((m) => m.t === 'cup' && m.id === wa.id && m.on), false);
+    await walkTo(A, 15, -8.4);                                       // the coffee corner
+    A.ws.send(JSON.stringify({ t: 'cup', on: true }));
+    await until(() => B.inbox.find((m) => m.t === 'cup' && m.id === wa.id && m.on));
+    A.ws.send(JSON.stringify({ t: 'emote', e: 'sip' }));
+    await until(() => sips() === 1);
+  });
+
   test('notes left in seats: tucked in, seen by everyone, one per seat, reported away, kept across restarts', async (t) => {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite');
     let s = await start({ SQLITE_PATH: file });
