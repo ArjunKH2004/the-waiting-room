@@ -23,8 +23,11 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ------------------------------------------------------------------ sound
-// All synthesised (no audio files): a short filtered noise tap per letter, a softer thump for
-// spaces, a low knock when a paragraph ends, and two ambient swells for the changes of scene:
+// The keys are real typewriter strikes (public/sfx/typewriter.wav: twelve key strikes and four
+// heavier ones, cut from CC0 recordings by Cassie-OrbitGames on OpenGameArt). A new line - when
+// the text wraps, or a paragraph ends - is a carriage return: the margin bell, the carriage
+// ratcheting back and a heavy clank. Until the strikes load, letters are a filtered noise tap.
+// The scene changes are synthesised:
 // night air and a low open chord as the letter begins, and air, a warm chord and three soft
 // bells as the letter gives way to the arrival screen.
 function typewriterSound() {
@@ -72,6 +75,50 @@ function typewriterSound() {
       o.connect(g).connect(space); o.start(t); o.stop(t + 2.7);
     }
   };
+  // ---- the recorded strikes: one sprite, 0.12 s a slot; slots 0-11 keys, 12-15 heavy
+  const SLOT = 0.12, KEYS = 12, HEAVY = [12, 13, 14, 15];
+  let strikes = null, keyBus = null, lastKey = -1;
+  const loadStrikes = () => {
+    if (strikes !== null) return; strikes = false;
+    // a typewriter's body: a little warmth, the phone recording's fizz taken off the top
+    keyBus = ctx.createBiquadFilter(); keyBus.type = 'lowpass'; keyBus.frequency.value = 6500;
+    const body = ctx.createBiquadFilter(); body.type = 'lowshelf'; body.frequency.value = 260; body.gain.value = 5;
+    keyBus.connect(body).connect(ctx.destination);
+    fetch(assetUrl('/sfx/typewriter.wav')).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((buf) => { strikes = buf; }).catch(() => {});
+  };
+  const strike = (slot, t, gain, rate = 1, dest = keyBus) => {
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = strikes; src.playbackRate.value = rate; g.gain.value = gain;
+    src.connect(g).connect(dest); src.start(t, slot * SLOT, SLOT / rate);
+  };
+  // the carriage return: bell, the carriage running back (a ratchet of small clicks and a
+  // slide), then the clank as it hits the stop and the platen turns up a line
+  const carriageReturn = () => {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    for (const [mul, k] of [[1, 1], [2.71, 0.3], [5.2, 0.1]]) { // the margin bell: small, bright
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 2380 * mul;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05 * k, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1 / mul);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 1.2);
+    }
+    const run = 0.34, t0 = t + 0.1;
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); // the slide
+    src.buffer = noise; src.loop = true; f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 0.9;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.05, t0 + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t0 + run);
+    src.connect(f).connect(g).connect(ctx.destination); src.start(t0); src.stop(t0 + run + 0.02);
+    for (let i = 0; i < 11; i++) { // the ratchet, speeding up as the carriage flies back
+      const ti = t0 + run * Math.pow(i / 11, 0.75);
+      if (strikes) strike(i % KEYS, ti, 0.06 + i * 0.006, 1.9 + Math.random() * 0.3);
+      else tap(2600, 0.03, 0.012);
+    }
+    const tc = t0 + run + 0.02; // the clank
+    if (strikes) { strike(HEAVY[0], tc, 0.85, 0.72); strike(HEAVY[2], tc + 0.012, 0.5, 0.9); }
+    const o = ctx.createOscillator(), og = ctx.createGain(); // and the thud of it in the desk
+    o.frequency.setValueAtTime(140, tc); o.frequency.exponentialRampToValueAtTime(60, tc + 0.12);
+    og.gain.setValueAtTime(0.0001, tc); og.gain.exponentialRampToValueAtTime(0.22, tc + 0.005); og.gain.exponentialRampToValueAtTime(0.0001, tc + 0.16);
+    o.connect(og).connect(ctx.destination); o.start(tc); o.stop(tc + 0.2);
+  };
   const tap = (freq, gain, len = 0.03) => {
     if (!on || !ensure()) return;
     if (ctx.state === 'suspended') ctx.resume();
@@ -83,9 +130,19 @@ function typewriterSound() {
   return {
     get on() { return on; },
     toggle() { on = !on; try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch {} return on; },
-    wake() { if (on) ensure(); if (ctx?.state === 'suspended') ctx.resume(); },
-    key(ch) { if (ch === ' ') tap(700, 0.05, 0.025); else tap(1900 + Math.random() * 1400, 0.07 + Math.random() * 0.04); },
-    end() { tap(240, 0.12, 0.09); },
+    wake() { if (on && ensure()) loadStrikes(); if (ctx?.state === 'suspended') ctx.resume(); },
+    key(ch) {
+      if (!live()) return;
+      loadStrikes();
+      if (!strikes) { if (ch === ' ') tap(700, 0.05, 0.025); else tap(1900 + Math.random() * 1400, 0.07 + Math.random() * 0.04); return; }
+      const t = ctx.currentTime;
+      if (ch === ' ') { strike(HEAVY[1 + Math.floor(Math.random() * 3)], t, 0.22, 1.15 + Math.random() * 0.1); return; } // the space bar: a duller thump
+      let k; do k = Math.floor(Math.random() * KEYS); while (k === lastKey); lastKey = k; // never the same strike twice running
+      strike(k, t, (/[A-Z.,!?]/.test(ch) ? 0.5 : 0.38) + Math.random() * 0.1, 0.94 + Math.random() * 0.12);
+    },
+    /** a new line: the carriage goes back */
+    newLine() { carriageReturn(); },
+    end() { carriageReturn(); },
     toLetter() { if (!live()) return; const t = ctx.currentTime; wind(t, 4.2, 0.09, 260, 900); pad(t + 0.2, [110, 164.8, 220], 5, 0.02); },
     toMenu() {
       if (!live()) return; const t = ctx.currentTime;
@@ -165,7 +222,7 @@ export function runOpening() {
     const soundLabel = () => { soundBtn.textContent = snd.on ? 'sound: on' : 'sound: off'; soundBtn.setAttribute('aria-pressed', String(snd.on)); };
     soundLabel();
 
-    let stage = 'start', timer = 0, para = 0, char = 0, cur = null, hurry = false;
+    let stage = 'start', timer = 0, para = 0, char = 0, cur = null, hurry = false, lineTop = null;
     const paras = LETTER.map((p) => (typeof p === 'string' ? { text: p } : p));
 
     const caret = el('span', 'op-caret'); caret.setAttribute('aria-hidden', 'true');
@@ -188,9 +245,9 @@ export function runOpening() {
       cur = el('p', 'op-p' + (p.cls ? ' ' + p.cls : ''));
       cur.append(el('span', 'op-t'), caret);
       letter.append(cur);
-      char = 0; hurry = false;
+      char = 0; hurry = false; lineTop = null;
       follow();
-      timer = setTimeout(type, para === 0 ? 500 : 0);
+      timer = setTimeout(type, para === 0 ? 500 : 620); // after a paragraph, wait for the carriage to come back
     }
     function type() {
       const p = paras[para], t = p.text;
@@ -203,6 +260,10 @@ export function runOpening() {
         const prev = t[char - 2];
         // a little human rhythm: quick letters, a breath at commas, longer at full stops
         let wait = 28 + Math.random() * 30;
+        // the text just wrapped onto a new line: the carriage goes back, and typing waits for it
+        const top = caret.offsetTop;
+        if (lineTop !== null && top > lineTop + 4 && !hurry) { snd.newLine(); wait += 560; }
+        lineTop = top;
         if (ch === ',') wait += 160; else if (/[.?]/.test(ch) && t[char] === ' ') wait += 380; else if (ch === ' ' && prev === '.') wait += 40;
         timer = setTimeout(type, wait);
         return;
