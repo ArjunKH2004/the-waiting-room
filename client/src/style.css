@@ -496,6 +496,9 @@ body.ui-hidden #hud > #game-panel { visibility: visible; }
   letter-spacing: 0.03em; color: rgba(246, 238, 221, 0.6); cursor: pointer; border-radius: 6px; }
 .opening .op-corner:hover, .opening .op-corner:focus-visible { color: var(--paper); background: rgba(255, 255, 255, 0.06); }
 .op-left { left: 18px; } .op-right { right: 18px; }
+/* how many times the site has been updated: a quiet tag in the top corner */
+.op-version { position: absolute; top: 16px; right: 22px; margin: 0; font-family: var(--type); font-size: 14px; letter-spacing: 0.05em;
+  color: rgba(246, 238, 221, 0.45); pointer-events: none; }
 .opening .op-enter { display: inline-block; margin: 1.2em 0 0; font-family: var(--type); font-size: 22px; font-weight: 400;
   letter-spacing: 0.04em; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 999px; padding: 12px 24px;
   cursor: pointer; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); opacity: 0; transform: translateY(8px); transition: opacity 0.9s ease, transform 0.9s ease; }
@@ -507,6 +510,7 @@ body.ui-hidden #hud > #game-panel { visibility: visible; }
     -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 48px, #000 110px, #000 calc(100% - 90px), transparent calc(100% - 44px));
     mask-image: linear-gradient(to bottom, transparent 0, transparent 48px, #000 110px, #000 calc(100% - 90px), transparent calc(100% - 44px)); }
   .op-brand { left: 16px; top: 12px; width: 120px; }
+  .op-version { top: 14px; right: 16px; font-size: 13px; }
 }
 /* after the letter: the sky stays on behind the arrival menu and the character editor */
 .opening.menu { z-index: 15; }

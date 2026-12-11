@@ -24,6 +24,11 @@ export class WaitingRoom extends DurableObject {
         }
       }
       this.core = createCore({ env: { TRUST_PROXY: '1', ...env }, db, secret, log: console, announcerStore: db.announcementStore() });
+      // this deploy's build id, from the static assets (counts the updates: see noteBuild)
+      try {
+        const v = await env.ASSETS.fetch(new Request('https://assets.local/version.json'));
+        if (v.ok) await this.core.noteBuild((await v.json()).build);
+      } catch (e) { console.warn('version.json:', e.message); }
     });
   }
 

@@ -96,7 +96,7 @@ export function createCore({ env, db, secret, log = console, announcerStore }) {
 
     if (p === '/api/config' && m === 'GET') {
       const stats = await db.stats();
-      return J(200, { voice: await announcer.available(), timeZone: config.timeZone, tz: fmt(new Date().toISOString()).tz, clock: config.clock, limits: LIMITS, serverTime: Date.now(), stats, counts: world.counts() });
+      return J(200, { voice: await announcer.available(), timeZone: config.timeZone, tz: fmt(new Date().toISOString()).tz, clock: config.clock, limits: LIMITS, serverTime: Date.now(), stats, counts: world.counts(), updates });
     }
     // Announcement audio for a timeline slot (ElevenLabs, cached). Only the current
     // and next slot can be requested, which bounds generation to what is actually played.
@@ -264,8 +264,24 @@ export function createCore({ env, db, secret, log = console, announcerStore }) {
     };
   }
 
+  /**
+   * The number of times the site has been updated (deployed): every build gets a new id
+   * (version.json), so when the server starts with a build it hasn't seen before, the count
+   * goes up by one. Restarts without a deploy don't count. Shown on the opening screen.
+   */
+  let updates = null;
+  async function noteBuild(build) {
+    try {
+      if (!build || !db.getSetting) return;
+      const last = await db.getSetting('build');
+      let n = Number(await db.getSetting('updates')) || 0;
+      if (last !== build) { n += 1; await db.setSetting('updates', String(n)); await db.setSetting('build', build); }
+      updates = n;
+    } catch (e) { log.warn?.(`update count: ${e.message}`); }
+  }
+
   return {
-    config, world, db, fmt, corsHeaders, sweepLimits, connection,
+    config, world, db, fmt, corsHeaders, sweepLimits, connection, noteBuild,
     async handleApi(r) {
       try { return await handleApi(r); }
       catch (err) {

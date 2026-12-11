@@ -40,6 +40,10 @@ async function boot() {
     }
   }
   status.textContent = '';
+  if (Number.isFinite(config.updates) && config.updates > 0) {
+    const tag = document.querySelector('.op-version');
+    if (tag) { tag.textContent = `update #${config.updates}`; tag.hidden = false; }
+  }
   const clock = { ...DEFAULT_CLOCK, ...config.clock };
   const net = new Net();
   net.syncFrom(config.serverTime, 300);
