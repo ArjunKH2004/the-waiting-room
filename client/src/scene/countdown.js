@@ -4,7 +4,8 @@ import * as THREE from 'three';
 // orange LED digits, DD:HH:MM:SS IST to midnight on 1 January in the lounge's time zone.
 // On New Year's Day it flashes HAPPY NEW YEAR; after that the stand is put away.
 
-const W = 1.7, H = 0.62;              // display face (m)
+const W = 1.9, H = 0.72;              // display face (m)
+const Y = 1.22, D = 0.32, B = 0.17;   // centre height, case depth, frame border (m)
 const CW = 760, CH = 277;             // canvas (px)
 
 /** Midnight, 1 January `year`, in `timeZone`, as epoch ms. */
@@ -50,50 +51,62 @@ export function buildCountdown(parent, colliders, { timeZone = 'Asia/Kolkata', x
   const ctx = canvas.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
-  face.position.set(0, 1.25, 0.051);
+  face.position.set(0, Y, D / 2 + 0.004);
   g.add(face);
 
-  // ---- wooden case, posts and feet
-  const wood = new THREE.MeshStandardMaterial({ color: 0x7a4a2a, roughness: 0.75 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x4a2c18, roughness: 0.8 });
-  const part = (geo, mat, px, py, pz) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-  part(new THREE.BoxGeometry(W + 0.16, H + 0.16, 0.1), wood, 0, 1.25, 0);
+  // ---- a chunky wooden case on two stout legs and a heavy base
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5530, roughness: 0.75 });
+  const lip = new THREE.MeshStandardMaterial({ color: 0xa4693c, roughness: 0.7 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x4e2e1a, roughness: 0.8 });
+  const part = (w, h, d, mat, px, py, pz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(px, py, pz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  const CWd = W + 2 * B, CHt = H + 2 * B;
+  part(CWd, CHt, D, wood, 0, Y, 0);                                     // the case
+  // a raised lip round the display, like a picture frame
+  const lw = 0.07, lz = D / 2 + 0.03;
+  part(CWd, lw, 0.06, lip, 0, Y + H / 2 + lw / 2, lz); part(CWd, lw, 0.06, lip, 0, Y - H / 2 - lw / 2, lz);
+  part(lw, H, 0.06, lip, -W / 2 - lw / 2, Y, lz); part(lw, H, 0.06, lip, W / 2 + lw / 2, Y, lz);
+  part(CWd + 0.16, 0.12, D + 0.14, dark, 0, Y + CHt / 2 + 0.06, 0);    // heavy cap on top
+  part(CWd + 0.06, 0.08, D + 0.06, dark, 0, Y - CHt / 2 - 0.04, 0);    // and a sill below
+  const legX = W / 2 - 0.2, legTop = Y - CHt / 2 - 0.08;
   for (const s of [-1, 1]) {
-    part(new THREE.BoxGeometry(0.08, 0.98, 0.08), dark, s * (W / 2 - 0.12), 0.49, -0.02);
-    part(new THREE.BoxGeometry(0.12, 0.05, 0.42), dark, s * (W / 2 - 0.12), 0.025, -0.02);
+    part(0.22, legTop - 0.14, 0.22, dark, s * legX, 0.14 + (legTop - 0.14) / 2, 0);   // leg
+    part(0.42, 0.14, 0.8, dark, s * legX, 0.07, 0);                                  // foot
   }
-  // a little sign on top
-  const tc = document.createElement('canvas'); tc.width = 512; tc.height = 64;
+  part(2 * legX, 0.1, 0.12, dark, 0, 0.42, 0);                         // cross bar between the legs
+  // the name plate standing on the cap
+  const tc = document.createElement('canvas'); tc.width = 768; tc.height = 128;
   const tx = tc.getContext('2d');
-  tx.fillStyle = '#f3e6c8'; tx.fillRect(0, 0, 512, 64);
-  tx.fillStyle = '#5a2c14'; tx.font = '600 34px system-ui, sans-serif'; tx.textAlign = 'center'; tx.textBaseline = 'middle';
-  tx.fillText(`COUNTDOWN TO ${year}`, 256, 34);
-  const tt = new THREE.CanvasTexture(tc); tt.colorSpace = THREE.SRGBColorSpace;
-  const plaque = part(new THREE.BoxGeometry(0.9, 0.13, 0.04), [dark, dark, dark, dark, new THREE.MeshStandardMaterial({ map: tt, roughness: 0.8 }), dark], 0, 1.25 + H / 2 + 0.16, 0.02);
-  plaque.castShadow = false;
+  tx.fillStyle = '#f3e6c8'; tx.fillRect(0, 0, 768, 128);
+  tx.strokeStyle = '#8a5530'; tx.lineWidth = 8; tx.strokeRect(8, 8, 752, 112);
+  tx.fillStyle = '#5a2c14'; tx.font = '800 58px system-ui, sans-serif'; tx.textAlign = 'center'; tx.textBaseline = 'middle';
+  tx.fillText(`COUNTDOWN TO ${year}`, 384, 68);
+  const tt = new THREE.CanvasTexture(tc); tt.colorSpace = THREE.SRGBColorSpace; tt.anisotropy = 4;
+  const capTop = Y + CHt / 2 + 0.12;
+  const plaque = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.24, 0.1), [dark, dark, dark, dark, new THREE.MeshStandardMaterial({ map: tt, roughness: 0.8 }), dark]);
+  plaque.position.set(0, capTop + 0.12, 0); plaque.castShadow = true; g.add(plaque);
 
-  // ---- garland along the top and down the sides, with coloured bulbs
+  // ---- a fat garland over the top and down the sides, with big coloured bulbs
   const garland = new THREE.CurvePath();
-  const L = -W / 2 - 0.08, R = W / 2 + 0.08, top = 1.25 + H / 2 + 0.08, low = 1.25 - H / 2 + 0.05;
+  const L = -CWd / 2 - 0.02, R = CWd / 2 + 0.02, top = capTop - 0.02, low = Y - H / 2, gz = D / 2 + 0.1;
   garland.add(new THREE.CatmullRomCurve3([
-    new THREE.Vector3(L, low, 0.06), new THREE.Vector3(L - 0.03, (low + top) / 2, 0.07), new THREE.Vector3(L, top, 0.07),
-    new THREE.Vector3(-W / 4, top - 0.04, 0.08), new THREE.Vector3(0, top + 0.01, 0.08), new THREE.Vector3(W / 4, top - 0.04, 0.08),
-    new THREE.Vector3(R, top, 0.07), new THREE.Vector3(R + 0.03, (low + top) / 2, 0.07), new THREE.Vector3(R, low, 0.06),
+    new THREE.Vector3(L, low, gz), new THREE.Vector3(L - 0.04, (low + top) / 2, gz), new THREE.Vector3(L, top, gz),
+    new THREE.Vector3(-CWd / 4, top - 0.09, gz + 0.02), new THREE.Vector3(0, top - 0.02, gz + 0.02), new THREE.Vector3(CWd / 4, top - 0.09, gz + 0.02),
+    new THREE.Vector3(R, top, gz), new THREE.Vector3(R + 0.04, (low + top) / 2, gz), new THREE.Vector3(R, low, gz),
   ]));
-  const leaves = new THREE.Mesh(new THREE.TubeGeometry(garland.curves[0], 80, 0.055, 6), new THREE.MeshStandardMaterial({ color: 0x2f5a2c, roughness: 0.9, flatShading: true }));
-  g.add(leaves);
-  const N = 18;
-  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.028, 8, 6), new THREE.MeshBasicMaterial({ toneMapped: false }), N);
+  const leaves = new THREE.Mesh(new THREE.TubeGeometry(garland.curves[0], 90, 0.095, 7), new THREE.MeshStandardMaterial({ color: 0x2f5a2c, roughness: 0.9, flatShading: true }));
+  leaves.castShadow = true; g.add(leaves);
+  const N = 20;
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.048, 10, 8), new THREE.MeshBasicMaterial({ toneMapped: false }), N);
   const palette = [0xff4d4d, 0xffd34d, 0x4dd2ff, 0x6dff7a, 0xff8ad8].map((c) => new THREE.Color(c));
   const m4 = new THREE.Matrix4();
   for (let i = 0; i < N; i++) {
     const p = garland.curves[0].getPointAt((i + 0.5) / N);
-    m4.setPosition(p.x, p.y - 0.03, p.z + 0.05); bulbs.setMatrixAt(i, m4);
+    m4.setPosition(p.x, p.y - 0.05, p.z + 0.07); bulbs.setMatrixAt(i, m4);
     bulbs.setColorAt(i, palette[i % palette.length]);
   }
   g.add(bulbs);
 
-  colliders.push([x - W / 2 - 0.2, z - 0.3, x + W / 2 + 0.2, z + 0.25]);
+  colliders.push([x - W / 2 - B - 0.15, z - 0.45, x + W / 2 + B + 0.15, z + 0.45]);
 
   // ---- drawing
   const ON = '#ff9a1f', OFF = 'rgba(255, 140, 30, 0.07)';
