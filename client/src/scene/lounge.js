@@ -10,6 +10,7 @@ import { SEATS, ROOM, POINTS, TV, SOFA, TEAPOY } from '../../../shared/config.js
 import { terrazzo, carpet, woodPanels, canvasTexture } from './textures.js';
 import { dotMatrixSign } from './dotMatrix.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { assetUrl } from '../api.js';
 
 const W = ROOM.halfWidth;          // half width (x)
@@ -97,14 +98,17 @@ export function buildLounge() {
   { const sign = dotMatrixSign('ARRIVALS · GATE 0', 0.3, { color: '#f4c430' }); sign.position.set(wx + 0.375, DH + 0.27, DZ); sign.rotation.y = Math.PI / 2; group.add(sign); }
   // glass sliding doors (two leaves), animated in update()
   const doorLeaves = [];
+  // Each leaf is exactly half the opening and runs from the sill to the header, so closed they
+  // meet in the middle with no gap (the two meeting stiles touch).
+  const LH = DH - 0.02, LW = DW / 2 + 0.004; // a hair of overlap at the meeting stiles
   for (const s2 of [-1, 1]) {
     const leaf = new THREE.Group();
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(0.03, DH - 0.12, DW / 2 - 0.04), glassDoor); pane.renderOrder = 2; leaf.add(pane);
-    for (const [h, y] of [[0.06, -(DH - 0.12) / 2 + 0.03], [0.06, (DH - 0.12) / 2 - 0.03]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, h, DW / 2 - 0.04), metal); r.position.y = y; leaf.add(r); }
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.05, DH - 0.12, 0.05), metal); edge.position.z = -s2 * (DW / 4 - 0.04); leaf.add(edge);
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.025), M.steel); handle.position.set(0.04, 0, -s2 * (DW / 4 - 0.16)); leaf.add(handle);
-    leaf.position.set(wx - 0.05, (DH - 0.12) / 2 + 0.06, DZ + s2 * DW / 4);
-    leaf.userData = { closedZ: DZ + s2 * DW / 4, openZ: DZ + s2 * (DW / 4 + DW / 2 - 0.12) };
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(0.03, LH - 0.12, LW - 0.1), glassDoor); pane.renderOrder = 2; leaf.add(pane);
+    for (const y of [-LH / 2 + 0.06, LH / 2 - 0.06]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, LW), metal); r.position.y = y; leaf.add(r); }
+    for (const zEdge of [-s2 * (LW / 2 - 0.025), s2 * (LW / 2 - 0.025)]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.05, LH, 0.05), metal); st.position.z = zEdge; leaf.add(st); }
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.025), M.steel); handle.position.set(0.04, 0, -s2 * (LW / 2 - 0.16)); leaf.add(handle);
+    leaf.position.set(wx - 0.05, 0.01 + LH / 2, DZ + s2 * LW / 2);
+    leaf.userData = { closedZ: DZ + s2 * LW / 2, openZ: DZ + s2 * (LW / 2 + DW / 2 - 0.12) };
     group.add(leaf); doorLeaves.push(leaf);
   }
   let doorOpen = 0, doorWant = false;
@@ -420,21 +424,28 @@ function buildSeating(seats, M) {
   const recliners = seats.filter((s) => s.recline);
   const stools = seats.filter((s) => s.stool);
 
-  const cushionGeo = new THREE.BoxGeometry(0.56, 0.09, 0.5);
-  const backGeo = new THREE.BoxGeometry(0.56, 0.5, 0.07);
-  const cushions = new THREE.InstancedMesh(cushionGeo, M.cushion, benches.length);
-  const backs = new THREE.InstancedMesh(backGeo, M.cushion, benches.length);
-  const m4 = new THREE.Matrix4(); const q = new THREE.Quaternion(); const e = new THREE.Euler();
+  // Airport beam seating: a steel beam on T-legs; each seat a moulded shell (rounded seat and
+  // back) on a bracket bolted to the beam, a spine joining back to seat; between the seats,
+  // armrests on posts that stand on the beam. Everything rests on something.
+  const BEAM_Y = 0.33, BEAM_H = 0.07, BEAM_TOP = BEAM_Y + BEAM_H / 2;
+  const SEAT_Y = 0.45, SEAT_T = 0.08, SEAT_BOTTOM = SEAT_Y - SEAT_T / 2;
+  const n = benches.length;
+  const inst = (geo, mat, count) => { const m = new THREE.InstancedMesh(geo, mat, count); m.castShadow = m.receiveShadow = true; meshes.push(m); return m; };
+  const cushions = inst(new RoundedBoxGeometry(0.54, SEAT_T, 0.5, 3, 0.035), M.cushion, n);
+  const backs = inst(new RoundedBoxGeometry(0.54, 0.52, 0.06, 3, 0.028), M.cushion, n);
+  const brackets = inst(new THREE.BoxGeometry(0.34, SEAT_BOTTOM - BEAM_TOP + 0.01, 0.26), M.frame, n);
+  const spines = inst(new THREE.BoxGeometry(0.16, 0.3, 0.035), M.frame, n);
+  const m4 = new THREE.Matrix4(); const q = new THREE.Quaternion(); const e = new THREE.Euler(); const one = new THREE.Vector3(1, 1, 1);
+  const put = (mesh, i, x, y, z, rx, yaw) => { q.setFromEuler(e.set(rx, yaw, 0, 'YXZ')); m4.compose(new THREE.Vector3(x, y, z), q, one); mesh.setMatrixAt(i, m4); };
   benches.forEach((s, i) => {
-    q.setFromEuler(e.set(0, s.yaw, 0));
     const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
-    m4.compose(new THREE.Vector3(s.x, 0.45, s.z), q, new THREE.Vector3(1, 1, 1)); cushions.setMatrixAt(i, m4);
-    q.setFromEuler(e.set(-0.12, s.yaw, 0, 'YXZ'));
-    m4.compose(new THREE.Vector3(s.x - fx * 0.27, 0.74, s.z - fz * 0.27), q, new THREE.Vector3(1, 1, 1)); backs.setMatrixAt(i, m4);
+    put(cushions, i, s.x, SEAT_Y, s.z, 0, s.yaw);
+    put(backs, i, s.x - fx * 0.27, 0.76, s.z - fz * 0.27, -0.12, s.yaw);
+    put(brackets, i, s.x, (BEAM_TOP + SEAT_BOTTOM) / 2, s.z, 0, s.yaw);
+    put(spines, i, s.x - fx * 0.235, 0.56, s.z - fz * 0.235, -0.12, s.yaw); // behind the seat's back edge, up into the back
   });
-  for (const m of [cushions, backs]) { m.castShadow = m.receiveShadow = true; meshes.push(m); }
 
-  // Row frames: a beam and legs per row (grouped by z).
+  // Row frames: a beam and T-legs per row.
   // Group seats into rows: same z, and contiguous in x (two rows can share a z across the aisle).
   const rows = new Map();
   const sorted = [...benches].sort((a, b) => a.z - b.z || a.x - b.x);
@@ -444,20 +455,29 @@ function buildSeating(seats, M) {
     if (!rows.has(key)) rows.set(key, []);
     rows.get(key).push(s); prev = s;
   }
+  const armPads = [], armPosts = [];
   for (const list of rows.values()) {
     const xs = list.map((s) => s.x);
     const x0 = Math.min(...xs) - 0.35, x1 = Math.max(...xs) + 0.35;
-    const z = list[0].z;
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.06, 0.12), M.frame); beam.position.set((x0 + x1) / 2, 0.36, z); beam.castShadow = true; meshes.push(beam);
-    for (const lx of [x0 + 0.2, (x0 + x1) / 2, x1 - 0.2]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.42), M.frame); leg.position.set(lx, 0.18, z); leg.castShadow = true; meshes.push(leg); }
-    // armrests between seats
+    const z = list[0].z, f = Math.cos(list[0].yaw) >= 0 ? 1 : -1; // which way the row faces
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, BEAM_H, 0.1), M.frame); beam.position.set((x0 + x1) / 2, BEAM_Y, z); beam.castShadow = true; meshes.push(beam);
+    const legs = list.length > 4 ? [x0 + 0.25, (x0 + x1) / 2, x1 - 0.25] : [x0 + 0.25, x1 - 0.25];
+    for (const lx of legs) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, BEAM_Y, 0.07), M.frame); leg.position.set(lx, BEAM_Y / 2, z); leg.castShadow = true; meshes.push(leg);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.56), M.frame); foot.position.set(lx, 0.02, z - f * 0.02); foot.castShadow = true; meshes.push(foot);
+    }
+    // armrests between seats (and at both ends), each on a post standing on the beam
     for (let i = 0; i <= list.length; i++) {
       const ax = i === 0 ? list[0].x - 0.31 : i === list.length ? list[list.length - 1].x + 0.31 : (list[i - 1].x + list[i].x) / 2;
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.42), M.steel); arm.position.set(ax, 0.66, z); meshes.push(arm);
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), M.steel); post.position.set(ax, 0.56, z + 0.12 * (list[0].yaw ? -1 : 1)); meshes.push(post);
+      armPads.push([ax, z + f * 0.03]); armPosts.push([ax, z]);
     }
     colliders.push([x0, z - 0.4, x1, z + 0.4, 1.15]); // seat rows: backs too tall to jump
   }
+  const ARM_Y = 0.65;
+  const pads = inst(new RoundedBoxGeometry(0.06, 0.045, 0.4, 2, 0.018), M.frame, armPads.length);
+  const posts = inst(new THREE.BoxGeometry(0.04, ARM_Y - BEAM_TOP, 0.05), M.steel, armPosts.length);
+  armPads.forEach(([x, z], i) => put(pads, i, x, ARM_Y, z, 0, 0));
+  armPosts.forEach(([x, z], i) => put(posts, i, x, (BEAM_TOP + ARM_Y) / 2, z, 0, 0));
 
   for (const s of armchairs) {
     const g = new THREE.Group();
