@@ -28,3 +28,10 @@ test('the same browser under a new name still merges (latest name shown); same n
   ]);
   assert.equal(rows[1].arrivedAt, '3'); // the input isn't changed
 });
+
+test('a streak of any length is one row', () => {
+  const rows = Array.from({ length: 250 }, (_, k) => v(300 - k, 'Sam', 'a', String(300 - k), String(301 - k)));
+  const out = mergeRepeatVisits(rows);
+  assert.equal(out.length, 1);
+  assert.deepEqual([out[0].arrivedAt, out[0].leftAt], ['51', '301']);
+});

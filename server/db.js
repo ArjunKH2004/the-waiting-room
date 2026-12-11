@@ -101,7 +101,7 @@ class SqliteStore {
   async renameVisit(id, name) { this.q(`UPDATE visits SET name = ? WHERE id = ?`).run(name, id); }
   async endVisit(id) { this.q(`UPDATE visits SET left_at = ? WHERE id = ? AND left_at IS NULL`).run(nowIso(), id); }
   async closeOpenVisits() { this.q(`UPDATE visits SET left_at = ? WHERE left_at IS NULL`).run(nowIso()); }
-  async recentVisits(limit) { return this.q(`SELECT id, name, visitor_hash, arrived_at, left_at FROM visits ORDER BY id DESC LIMIT ?`).all(limit).map(normVisit); }
+  async recentVisits(limit, before = Number.MAX_SAFE_INTEGER) { return this.q(`SELECT id, name, visitor_hash, arrived_at, left_at FROM visits WHERE id < ? ORDER BY id DESC LIMIT ?`).all(before, limit).map(normVisit); }
   async visitStats() { const r = this.q(`SELECT COUNT(*) AS visits, COUNT(DISTINCT visitor_hash) AS people FROM visits`).get(); return { visits: Number(r.visits), people: Number(r.people) }; }
   async mostHelpful(limit) { return this.q(`SELECT * FROM messages WHERE status='visible' AND helpful_count > 0 ORDER BY helpful_count DESC, serial DESC LIMIT ?`).all(limit).map(norm); }
   async setHelpful(serial, visitorHash, on) {
@@ -259,7 +259,7 @@ class PostgresStore {
   async renameVisit(id, name) { await this.q(`UPDATE visits SET name = $1 WHERE id = $2`, [name, id]); }
   async endVisit(id) { await this.q(`UPDATE visits SET left_at = now() WHERE id = $1 AND left_at IS NULL`, [id]); }
   async closeOpenVisits() { await this.q(`UPDATE visits SET left_at = now() WHERE left_at IS NULL`); }
-  async recentVisits(limit) { return (await this.q(`SELECT id, name, visitor_hash, arrived_at, left_at FROM visits ORDER BY id DESC LIMIT $1`, [limit])).map(normVisit); }
+  async recentVisits(limit, before = Number.MAX_SAFE_INTEGER) { return (await this.q(`SELECT id, name, visitor_hash, arrived_at, left_at FROM visits WHERE id < $2 ORDER BY id DESC LIMIT $1`, [limit, before])).map(normVisit); }
   async visitStats() { const [r] = await this.q(`SELECT COUNT(*) AS visits, COUNT(DISTINCT visitor_hash) AS people FROM visits`); return { visits: Number(r.visits), people: Number(r.people) }; }
   async latestVisible(limit) { return (await this.q(`SELECT * FROM messages WHERE status='visible' ORDER BY serial DESC LIMIT $1`, [limit])).map(norm); }
   async mostHelpful(limit) { return (await this.q(`SELECT * FROM messages WHERE status='visible' AND helpful_count > 0 ORDER BY helpful_count DESC, serial DESC LIMIT $1`, [limit])).map(norm); }

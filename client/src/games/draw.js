@@ -54,14 +54,19 @@ export function chessSquareAt(size, x, y, flip) {
 /** Ludo. opts: highlight (token indices of the colour to move that can move). */
 export function drawLudo(g, size, st, { highlight = [] } = {}) {
   const c = size / 15;
-  const cell = (x, y, fill) => { g.fillStyle = fill; g.fillRect(x * c, y * c, c, c); g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 1; g.strokeRect(x * c + 0.5, y * c + 0.5, c - 1, c - 1); };
+  // Every edge on a whole pixel, so tiles meet cleanly and the grid lines are crisp and even
+  // (15 cells rarely divide the canvas exactly).
+  const P = (v) => Math.round(v * c);
+  const rect = (x, y, w, h, fill) => { g.fillStyle = fill; g.fillRect(P(x), P(y), P(x + w) - P(x), P(y + h) - P(y)); };
+  const cells = [];
+  const cell = (x, y, fill) => { rect(x, y, 1, 1, fill); cells.push([x, y]); };
   g.fillStyle = '#f2ece0'; g.fillRect(0, 0, size, size);
   // yards
   YARDS.forEach(([x, y], i) => {
     const col = LUDO_COLORS[i].hex;
-    g.fillStyle = col; g.fillRect(x * c, y * c, 6 * c, 6 * c);
-    g.fillStyle = '#f7f2e8'; g.fillRect((x + 1) * c, (y + 1) * c, 4 * c, 4 * c);
-    for (let k = 0; k < 4; k++) { g.fillStyle = col; g.globalAlpha = 0.35; g.beginPath(); g.arc((x + 1.5 + (k % 2) * 2) * c, (y + 1.5 + Math.floor(k / 2) * 2) * c, c * 0.62, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
+    rect(x, y, 6, 6, col);
+    rect(x + 1, y + 1, 4, 4, '#f7f2e8');
+    for (let k = 0; k < 4; k++) { g.fillStyle = col; g.globalAlpha = 0.35; g.beginPath(); g.arc((x + 2 + (k % 2) * 2) * c, (y + 2 + Math.floor(k / 2) * 2) * c, c * 0.62, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
   });
   // track
   LOOP.forEach(([x, y], i) => {
@@ -69,9 +74,14 @@ export function drawLudo(g, size, st, { highlight = [] } = {}) {
     cell(x, y, s >= 0 ? LUDO_COLORS[s].hex : '#fbf8f1');
     if (SAFE.has(i) && s < 0) { g.fillStyle = '#b9ad94'; star(g, (x + 0.5) * c, (y + 0.5) * c, c * 0.32); }
   });
-  HOME_COLS.forEach((cells, i) => cells.forEach(([x, y]) => cell(x, y, LUDO_COLORS[i].hex)));
+  HOME_COLS.forEach((col, i) => col.forEach(([x, y]) => cell(x, y, LUDO_COLORS[i].hex)));
+  // one shared line along every tile edge (not an outline inside each tile, which doubled up)
+  g.strokeStyle = 'rgba(60,50,35,0.32)'; g.lineWidth = Math.max(1, Math.round(c / 20)) * 2;
+  g.beginPath();
+  for (const [x, y] of cells) g.rect(P(x), P(y), P(x + 1) - P(x), P(y + 1) - P(y));
+  g.stroke();
   // centre: four triangles
-  const m = 6 * c, n = 9 * c, mid = 7.5 * c;
+  const m = P(6), n = P(9), mid = (m + n) / 2;
   [[m, m, n, m], [n, m, n, n], [n, n, m, n], [m, n, m, m]].forEach(([x1, y1, x2, y2], i) => {
     g.fillStyle = LUDO_COLORS[[1, 2, 3, 0][i]].hex; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.lineTo(mid, mid); g.closePath(); g.fill();
   });

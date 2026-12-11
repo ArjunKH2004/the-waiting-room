@@ -127,7 +127,7 @@ export const YARDS = [[0, 0], [9, 0], [9, 9], [0, 9]];
 
 /** Grid cell (x, y, fractional) of colour c's token i at progress p. */
 export function tokenCell(c, i, p) {
-  if (p === -1) { const [x, y] = YARDS[c]; return [x + 1.5 + (i % 2) * 2, y + 1.5 + Math.floor(i / 2) * 2]; }
+  if (p === -1) { const [x, y] = YARDS[c]; return [x + 2 + (i % 2) * 2, y + 2 + Math.floor(i / 2) * 2]; } // centred in the yard's 4 x 4 square
   if (p === HOME) { const o = [[-0.6, 0], [0, -0.6], [0.6, 0], [0, 0.6]][c]; return [7 + 0.5 + o[0] + (i - 1.5) * 0.18, 7 + 0.5 + o[1] + (i - 1.5) * 0.18]; }
   const [x, y] = p <= 50 ? LOOP[loopSquare(c, p)] : HOME_COLS[c][p - 51];
   return [x + 0.5, y + 0.5];

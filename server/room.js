@@ -224,7 +224,18 @@ export class World {
     });
   }
   async refreshVisits() {
-    this.visitsCache = mergeRepeatVisits(await this.db.recentVisits(60)).slice(0, 12);
+    // Read back through the history until the board has 12 rows and the 12th row's run of
+    // visits has ended (a streak of any length is one row), or the history runs out.
+    let rows = [], before = Number.MAX_SAFE_INTEGER;
+    for (let page = 0; page < 50; page++) {
+      const more = await this.db.recentVisits(100, before);
+      rows = rows.concat(more);
+      if (more.length < 100) break;
+      before = more[more.length - 1].id;
+      const merged = mergeRepeatVisits(rows);
+      if (merged.length > 12) break; // a 13th row means the 12th row's streak is complete
+    }
+    this.visitsCache = mergeRepeatVisits(rows).slice(0, 12);
     try { this.visitStats = await this.db.visitStats?.() || this.visitStats; } catch (e) { this.log.error?.(e); }
     this.broadcastAll({ t: 'visits', visits: this.publicVisits(), stats: this.visitStats });
   }

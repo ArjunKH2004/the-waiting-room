@@ -14,6 +14,8 @@ const PIECE_SCALE = 0.13; // model king is ~0.66 tall -> ~8.5 cm
 const PIECES = ['pawn', 'rook', 'knight', 'bishop', 'queen', 'king'];
 const LETTER = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
 
+const PX = { chess: 512, ludo: 600 }; // board textures: 8 x 64 px and 15 x 40 px squares
+
 export function buildGames(group, colliders) {
   const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.6 });
   const darkWood = new THREE.MeshStandardMaterial({ color: 0x3e2a1d, roughness: 0.7 });
@@ -30,7 +32,7 @@ export function buildGames(group, colliders) {
     for (const dx of [-1, 1]) for (const dz of [-1, 1]) box(0.06, TABLE_H - 0.05, 0.06, darkWood, dx * (s / 2 - 0.05), (TABLE_H - 0.05) / 2, dz * (s / 2 - 0.05), g);
     colliders.push([t.x - s / 2 - 0.08, t.z - s / 2 - 0.08, t.x + s / 2 + 0.08, t.z + s / 2 + 0.08, 0.76]);
     // the board: a canvas texture on the table top
-    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = PX[game]; // a whole number of pixels per square
     const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const bs = game === 'chess' ? 0.56 : 0.78;
     const geo = new THREE.PlaneGeometry(bs, bs).rotateX(-Math.PI / 2);
@@ -85,8 +87,8 @@ export function buildGames(group, colliders) {
   }
   function drawBoard(game) {
     const b = boards[game], g = b.canvas.getContext('2d');
-    if (game === 'chess') drawChess(g, 512, chessState, { pieces: false, labels: true });
-    else drawLudo(g, 512, ludoState);
+    if (game === 'chess') drawChess(g, PX.chess, chessState, { pieces: false, labels: true });
+    else drawLudo(g, PX.ludo, ludoState);
     b.tex.needsUpdate = true;
   }
 
