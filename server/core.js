@@ -96,7 +96,7 @@ export function createCore({ env, db, secret, log = console, announcerStore }) {
 
     if (p === '/api/config' && m === 'GET') {
       const stats = await db.stats();
-      return J(200, { voice: await announcer.available(), timeZone: config.timeZone, tz: fmt(new Date().toISOString()).tz, clock: config.clock, limits: LIMITS, serverTime: Date.now(), stats, counts: world.counts(), updates: (refreshCommits(), commits.n) });
+      return J(200, { voice: await announcer.available(), timeZone: config.timeZone, tz: fmt(new Date().toISOString()).tz, clock: config.clock, limits: LIMITS, serverTime: Date.now(), stats, counts: world.counts(), updates: await commitCount() });
     }
     // Announcement audio for a timeline slot (ElevenLabs, cached). Only the current
     // and next slot can be requested, which bounds generation to what is actually played.
@@ -273,13 +273,24 @@ export function createCore({ env, db, secret, log = console, announcerStore }) {
    */
   const repo = env.GITHUB_REPO || 'ArjunKH2004/the-waiting-room';
   const commits = { n: null, at: 0, busy: false, error: null, wait: 15 * 60_000 };
-  db.getSetting?.('commits').then((v) => { if (commits.n === null && Number(v) > 0) commits.n = Number(v); }).catch(() => {});
+  const storedCommits = Promise.resolve(db.getSetting?.('commits'))
+    .then((v) => { if (commits.n === null && Number(v) > 0) commits.n = Number(v); }).catch(() => {});
+  /** The count for /api/config. Just after a (cold) start it may not be known yet: wait for the
+   *  stored number, then for GitHub, but never more than 3 s in all. */
+  async function commitCount() {
+    refreshCommits();
+    if (commits.n !== null) return commits.n;
+    const until = new Promise((r) => setTimeout(r, 3000));
+    await Promise.race([storedCommits, until]);
+    if (commits.n === null && commits.p) await Promise.race([commits.p, until]);
+    return commits.n;
+  }
   function refreshCommits() {
     if (commits.busy || Date.now() - commits.at < commits.wait || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return;
     commits.busy = true; commits.at = Date.now();
     const headers = { 'User-Agent': 'the-waiting-room', Accept: 'application/vnd.github+json' };
     if (env.GITHUB_TOKEN) headers.Authorization = `Bearer ${env.GITHUB_TOKEN}`;
-    fetch(`https://api.github.com/repos/${repo}/commits?sha=main&per_page=1`, { headers })
+    commits.p = fetch(`https://api.github.com/repos/${repo}/commits?sha=main&per_page=1`, { headers })
       .then(async (r) => {
         if (!r.ok) throw new Error(`GitHub ${r.status}${r.status === 403 || r.status === 429 ? ' (rate limit: set GITHUB_TOKEN)' : r.status === 404 ? ' (no such public repo: check GITHUB_REPO, or set GITHUB_TOKEN)' : ''}`);
         // one commit a page, so the last page's number is the count

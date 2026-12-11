@@ -40,9 +40,20 @@ async function boot() {
     }
   }
   status.textContent = '';
-  if (Number.isFinite(config.updates) && config.updates > 0) {
+  // "update #N" on the opening screen. A server that has just woken up may not have the count
+  // yet: then ask again a few times.
+  const showUpdates = (n) => {
     const tag = document.querySelector('.op-version');
-    if (tag) { tag.textContent = `update #${config.updates}`; tag.hidden = false; }
+    if (!tag || !(Number.isFinite(n) && n > 0)) return false;
+    tag.textContent = `update #${n}`; tag.hidden = false; return true;
+  };
+  if (!showUpdates(config.updates)) {
+    (async () => {
+      for (let k = 0; k < 4; k++) {
+        await new Promise((r) => setTimeout(r, 3000 * (k + 1)));
+        try { if (showUpdates((await api.config()).updates)) return; } catch {}
+      }
+    })();
   }
   const clock = { ...DEFAULT_CLOCK, ...config.clock };
   const net = new Net();
