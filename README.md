@@ -168,11 +168,14 @@ A voxel Christmas tree with twinkling lights and presents stands by the coffee c
 the windows. Both live in `client/src/scene/festive.js`; remove the two `build…` calls in `app.js` to put them
 away after the holidays.
 
-**Music.** A Christmas "empty mall" mix plays as part of the ambience at 50% (Music slider in Sound settings). It
-is shared per lounge: talk to LeanBean to pick one of six songs (at their timestamps in the mix) or to pause or
-resume it, and everyone in the lounge hears the change, with a note saying who asked. Without a request the mix
-follows the shared clock, looping. During announcements the music fades to 10% and back. Track list:
-`shared/music.js`.
+**Music.** Five Christmas songs play one after another on a loop, as part of the ambience at 50% (Music slider in
+Sound settings): Last Christmas, All I Want For Christmas Is You, Let It Snow!, Feliz Navidad and Rockin' Around The
+Christmas Tree. Each is processed to sound like it's playing in a big, empty mall: slowed 10%, the lows and highs
+cut, a little lift around 1.5 kHz, and a long hall reverb (`scripts/process-music.sh`; the effects are baked into
+the files, so the browser only plays them). The playlist is shared per lounge: talk to LeanBean to pick a song or
+pause or resume it, and everyone in the lounge hears the change, with a note saying who asked. Without a request it
+follows the shared clock. Only the song that's playing is downloaded. During announcements the music fades to 10%
+and back. Playlist: `shared/music.js`.
 
 **LeanBean** is the barista at the coffee corner. They sit on a stool inside the counter, turn to whoever comes
 close, greet them, and brew a coffee when asked. LeanBean is not a visitor: they run locally in each browser and
@@ -266,8 +269,10 @@ Also shown in the app (Credits, on the arrival screen and in Help).
   by Drummyfish (OpenGameArt), CC0, converted to glTF with a smaller texture (`client/public/models/cup/`).
 - **Aircraft:** [Jet airplane](https://opengameart.org/content/jet-airplane) by weirdybeardyman (OpenGameArt),
   CC0, converted to glTF (`client/public/models/aircraft/`).
-- **Music:** "Christmas music, but you're in an empty mall", a mix supplied by the project team
-  (`client/public/music/`, re-encoded at 96 kbps).
+- **Music:** "Last Christmas" (Wham!), "All I Want For Christmas Is You" (Mariah Carey), "Let It Snow! Let It Snow!
+  Let It Snow!" (Frank Sinatra), "Feliz Navidad" (José Feliciano) and "Rockin' Around The Christmas Tree" (Brenda
+  Lee), supplied by the project team and processed for the lounge (`client/public/music/`). These are commercial
+  recordings: the rights belong to their owners, and playing them on a public site needs a licence.
 - **Announcement chime:** a recorded airport PA chime supplied by the project team (`client/public/sounds/`).
 - **3D engine:** [three.js](https://threejs.org), MIT.
 - **Built with:** [Vite](https://vite.dev), [ws](https://github.com/websockets/ws) and

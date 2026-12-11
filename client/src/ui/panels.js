@@ -246,7 +246,7 @@ export function setupLeanBean({ getMusicTrack, getCup, onCoffee, onTrack, isPaus
       $('lb-lights').onclick = () => { dlg.close(); onToggleLights(); };
       const cur = isPaused() ? -1 : getMusicTrack();
       $('lb-tracks').replaceChildren(...MUSIC.tracks.map((t, i) => {
-        const b = el('button', { type: 'button' }, el('span', { textContent: t.title }), el('span', { className: 'stamp' }));
+        const b = el('button', { type: 'button' }, el('span', { textContent: t.title }), el('span', { className: 'stamp', textContent: t.artist || '' }));
         b.setAttribute('aria-current', String(i === cur));
         b.onclick = () => { dlg.close(); onTrack(i); };
         return el('li', {}, b);

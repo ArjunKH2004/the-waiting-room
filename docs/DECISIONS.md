@@ -94,8 +94,14 @@ Decisions made where the brief left room, and why.
   90 s), nods or sighs now and then, turns to the machine to brew (1.5 s) and hands over the cup.
 
 ## Music
-- **Source:** a 17-minute mix (owner-supplied), re-encoded to 96 kbps MP3 (12 MB), streamed with byte ranges and
-  looping. It plays through the ambience bus at 50% by default, with its own Music slider; 0 stops it.
+- **Source:** five separate songs (owner-supplied), replacing an earlier 17-minute mix with timestamps. Each is
+  processed offline (`scripts/process-music.sh`): slowed 10%, high-pass 200 Hz, low-pass 4 kHz, +2.5 dB at 1.5 kHz,
+  a convolution hall reverb (generated impulse response: 60 ms pre-delay, ~5 s decay, damped highs, independent
+  left/right; wet 0 dB, dry -12 dB), levelled to -20 LUFS, 80 kbps MP3 (1.4-2.9 MB each, 11 MB in all). Baking the
+  effects in costs nothing at run time. Optional echo and mono were left out: the reverb already fills the space.
+- **One timeline:** the playlist is treated as one long loop (each song's `start` is the sum of the durations before
+  it), so the shared position and song requests work as they did with the mix. The client plays one song at a time,
+  switching files at song boundaries and seeking within the current one; only that song is downloaded. It plays through the ambience bus at 50% by default, with its own Music slider; 0 stops it.
 - **Shared per lounge:** the state is `{ base, startedAt, paused }` (position `base` seconds at `startedAt`). With
   no request it follows the global clock. Song requests, pause and resume go through the server (one change per
   10 s per visitor) and are broadcast with who asked. Clients re-sync whenever they drift by more than 1.5 s.

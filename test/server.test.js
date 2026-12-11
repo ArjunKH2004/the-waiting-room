@@ -10,6 +10,7 @@ import WebSocket from 'ws';
 import pg from 'pg';
 import { createServer } from '../server/index.js';
 import http from 'node:http';
+import { MUSIC } from '../shared/music.js';
 import { SEATS } from '../shared/config.js';
 
 const quiet = { info() {}, warn() {}, error() {} };
@@ -205,7 +206,7 @@ describe('multiplayer', () => {
     B.ws.send(JSON.stringify({ t: 'music', track: 99 }));
     B.ws.send(JSON.stringify({ t: 'music', track: 3 }));
     const mus = await until(() => A2.inbox.find((m) => m.t === 'music'));
-    assert.equal(mus.track, 3); assert.equal(mus.base, 606); assert.equal(mus.by, 'Bee'); assert.ok(Math.abs(mus.startedAt - Date.now()) < 5000);
+    assert.equal(mus.track, 3); assert.equal(mus.base, MUSIC.tracks[3].start); assert.equal(mus.by, 'Bee'); assert.ok(Math.abs(mus.startedAt - Date.now()) < 5000);
 
     // explicit leave removes immediately and is recorded in the visiting history
     A2.ws.send(JSON.stringify({ t: 'leave' }));

@@ -44,6 +44,10 @@ ffmpeg -i loop.mp4 -an -vf scale=960:540 -c:v libx264 -preset slow -b:v 620k -g 
 The left and right edges don't need to match: the sky mirrors the video. The loop's first and last frames should
 match.
 
+## Music (`client/public/music/`)
+Songs are processed for the lounge with `scripts/process-music.sh input.mp3 client/public/music/name.mp3` (needs
+ffmpeg, and python3 with numpy), then listed in `shared/music.js` with the duration the script prints.
+
 ## Sound
 `client/src/audio.js` synthesises everything. To use recordings, load them with `AudioContext.decodeAudioData`
 in `start()` and connect them to `ambBus` (ambience) or `fxBus` (effects) so the volume controls keep working.

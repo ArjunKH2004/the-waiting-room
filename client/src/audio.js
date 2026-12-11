@@ -1,6 +1,6 @@
 
 import { apiUrl, assetUrl } from './api.js';
-import { MUSIC, musicPosition } from '../../shared/music.js';
+import { MUSIC, musicPosition, trackAt } from '../../shared/music.js';
 
 const SETTINGS_KEY = 'wr.audio';
 
@@ -160,41 +160,16 @@ export class AudioEngine {
     wash.connect(wf).connect(this.rainLo).connect(this.ambBus);
     if (this.rainLevel) { const r = this.rainLevel; this.rainLevel = -1; this.setRain(r); }
 
-    // Lounge music.
+    // Lounge music: one element that moves from song to song (see syncMusic()).
     const el = this.musicEl = new Audio();
-
-    Object.assign(el, {
-      src: assetUrl(MUSIC.url),
-      loop: true,
-      preload: 'auto',
-      crossOrigin: 'anonymous'
-    });
-
+    Object.assign(el, { preload: 'auto', crossOrigin: 'anonymous' });
     el.addEventListener('error', () => {
       console.error('[Audio] Music failed to load:', el.currentSrc, el.error);
     });
-
-    // Some hosts (e.g. a static site or CDN without byte ranges) serve the file
-    // whole, and then the browser cannot jump to a song's timestamp while it is
-    // still streaming. Download the mix once in the background and switch to the
-    // local copy, so song requests can always seek. Streaming plays meanwhile.
-    this.musicLocal = false;
-    fetch(assetUrl(MUSIC.url))
-      .then((r) => (r.ok ? r.blob() : null))
-      .then((blob) => {
-        if (!blob || !blob.size) return;
-        const wasPlaying = !el.paused;
-        const t = el.currentTime;
-        el.src = URL.createObjectURL(blob);
-        el.addEventListener('loadedmetadata', () => {
-          this.musicLocal = true;
-          this.lastSeekAt = 0;
-          el.currentTime = t;
-          if (wasPlaying) el.play().catch(() => {});
-          this.musicResync?.();
-        }, { once: true });
-      })
-      .catch((err) => console.warn('[Audio] Could not cache the music locally:', err));
+    // a song finished a moment before the shared clock says so: move on straight away
+    el.addEventListener('ended', () => this.musicResync?.());
+    el.addEventListener('loadedmetadata', () => { this.lastSeekAt = 0; this.musicResync?.(); });
+    this.musicTrack = -1;
 
     this.musicGain = ctx.createGain();
     this.musicGain.gain.value = 0;
@@ -273,46 +248,43 @@ export class AudioEngine {
     );
   }
 
-  /** Synchronise music with the shared lounge position. */
+  /** Synchronise music with the shared lounge position: the right song, at the right place in it. */
   syncMusic(state, nowMs) {
     const el = this.musicEl;
     if (!el) return;
 
-    const want = musicPosition(state, nowMs);
+    const pos = musicPosition(state, nowMs);
+    const i = trackAt(pos), song = MUSIC.tracks[i];
+    const want = pos - song.start;
+    if (i !== this.musicTrack) {
+      // next song (or a requested one): only the song that's playing is downloaded
+      this.musicTrack = i;
+      el.src = assetUrl(song.url);
+    }
 
     if (this.settings.music <= 0 || state?.paused) {
       if (!el.paused) el.pause();
-
-      if (
-        state?.paused &&
-        el.readyState >= 1 &&
-        Math.abs(el.currentTime - want) > 0.5
-      ) {
-        el.currentTime = want;
-      }
-
+      if (state?.paused && el.readyState >= 1 && Math.abs(el.currentTime - want) > 0.5) el.currentTime = want;
       return;
     }
 
-    if (el.paused) {
-      el.play().catch((err) => {
-        if (err.name !== 'NotAllowedError') {
-          console.warn('[Audio] Music playback failed:', err);
-        }
-      });
-    }
-
+    // Seek when we're out of step (joining mid-song, a song request, a stall). Only where the
+    // browser can (within what it reports as seekable), and never more than every few seconds,
+    // so a failed seek can't keep restarting the song.
     const drift = Math.abs(el.currentTime - want);
-    if (el.readyState >= 1 && drift > 1.5 && drift < MUSIC.duration - 1.5) {
-      // Only seek where the browser can: anywhere once the mix is cached locally,
-      // otherwise within what it reports as seekable. Never retry more than every
-      // few seconds, so a failed seek can't keep restarting the song.
+    if (el.readyState >= 1 && drift > 1.5 && want < (el.duration || Infinity) - 0.5) {
       const now = performance.now();
-      const canSeek = this.musicLocal || [...Array(el.seekable.length).keys()].some((i) => want >= el.seekable.start(i) && want <= el.seekable.end(i));
+      const canSeek = [...Array(el.seekable.length).keys()].some((k) => want >= el.seekable.start(k) && want <= el.seekable.end(k));
       if (canSeek && now - (this.lastSeekAt || 0) > 4000) {
         this.lastSeekAt = now;
         el.currentTime = want;
       }
+    }
+
+    if (el.paused && !el.ended) {
+      el.play().catch((err) => {
+        if (err.name !== 'NotAllowedError') console.warn('[Audio] Music playback failed:', err);
+      });
     }
   }
 
