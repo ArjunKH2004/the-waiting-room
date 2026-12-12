@@ -254,7 +254,7 @@ export class BlockyBody {
 
   playEmote(e) {
     if (e === 'jump') { if (!this.jumpY && this.sit < 0.1) this.jumpV = 4.9; return; } // about 1 m high
-    this.emote = e; this.emoteT = 0; this.emoteLen = null;
+    this.emote = e; this.emoteT = 0; this.emoteLen = e === 'throw' ? 0.7 : null;
   }
   /** A two-person action (handshake, highfive, fistbump, hug), played in step with a partner. */
   playCoop(kind, len) { this.emote = 'co:' + kind; this.emoteT = 0; this.emoteLen = len; }
@@ -386,6 +386,12 @@ export class BlockyBody {
           R.sh.rotation.z = THREE.MathUtils.lerp(R.sh.rotation.z, 2.7 + Math.sin(t * 11) * 0.35, env);
           R.sh.rotation.x = THREE.MathUtils.lerp(R.sh.rotation.x, 0, env); break;
         case 'nod': this.head.rotation.x = Math.sin(t * 7) * 0.25 * env; break;
+        case 'throw': { // a snowball: arm right up and back, then over and forward
+          const up = Math.min(1, t / 0.2), over = Math.min(1, Math.max(0, (t - 0.2) / 0.14));
+          R.sh.rotation.x = THREE.MathUtils.lerp(R.sh.rotation.x, -2.9 * up + 2.1 * over, env);
+          R.sh.rotation.z = THREE.MathUtils.lerp(R.sh.rotation.z, -R.side * 0.18, env);
+          this.chest.rotation.x += (0.1 * over - 0.06 * up * (1 - over)) * env; break;
+        }
         case 'shrug':
           for (const A of [R, Lf]) { A.sh.rotation.z += A.side * 0.55 * env; A.sh.rotation.x -= 0.5 * env; A.sh.position.y += 0.05 * env; }
           this.head.rotation.z = 0.16 * env; break;

@@ -18,6 +18,7 @@ const NIGHTS = 0.7;                      // ...on about seven nights in ten
 const LANE_Z = ROOM.windowZ + 34, LOW_Y = 12; // nearest point: 34 m out, 12 m up
 const TEAM_SCALE = 1.5;
 const BELLS_LEN = 44.07;                  // public/sounds/sleigh-bells.mp3, centred on the pass                  // the whole team, so it reads at that distance
+const DOPPLER_C = 45;  // m/s: a much slowed-down speed of sound, so the bells' Doppler shift is audible
 
 // Santa: the visitors' proportions, but broader, deeper and 15% taller.
 const SANTA_DIMS = {
@@ -312,7 +313,13 @@ export function buildSanta(scene, { timeZone = 'Asia/Kolkata', audio = null, clo
       santa.head.rotation.y = THREE.MathUtils.clamp(Math.atan2(local.x, local.z), -1.1, 1.1);
       // the sleigh bells: the recording runs across the middle of the pass, louder as he nears
       const dist = cam.distanceTo(here);
-      audio?.sleigh(Math.min(1, (60 / Math.max(60, dist)) ** 1.3), u * PASS - (PASS - BELLS_LEN) / 2);
+      // Doppler: the bells sound higher while he's coming towards you and drop as he passes,
+      // from how fast he's closing on you (his velocity is ahead - here over 0.004 of the pass),
+      // with sound slowed to DOPPLER_C so the shift can be heard.
+      const closing = (dx * (cam.x - here.x) + dy * (cam.y - here.y) + dz * (cam.z - here.z))
+        / (0.004 * PASS * Math.max(dist, 1e-3)); // m/s, + = towards you
+      const rate = THREE.MathUtils.clamp(DOPPLER_C / (DOPPLER_C - closing), 0.85, 1.18);
+      audio?.sleigh(Math.min(1, (60 / Math.max(60, dist)) ** 1.3), u * PASS - (PASS - BELLS_LEN) / 2, rate);
     } else {
       audio?.sleigh(0);
     }

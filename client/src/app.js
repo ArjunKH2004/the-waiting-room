@@ -16,6 +16,8 @@ import { Avatar, GROUND_SHADOW, blobMat } from './avatar.js';
 import { buildCountdown } from './scene/countdown.js';
 import { buildSanta } from './scene/santa.js';
 import { buildChristmasTree, buildSnow, buildPillarLights } from './scene/festive.js';
+import { buildSnowPlay } from './snowPlay.js';
+import { BALCONY, SNOW, onBalcony } from '../../shared/snow.js';
 import { createLeanBean } from './npc.js';
 import { createCleaner } from './cleaner.js';
 import { buildGroundCrew } from './scene/groundCrew.js';
@@ -208,6 +210,12 @@ export class App {
     this.weather = buildWeather(this.scene, { group: this.lounge.group, day: this.day, sky: this.day.sky, snow: this.snow,
       onThunder: (k) => { if (this.mode === 'lounge') this.audio.thunder(k); } });
     this.notePapers = buildSeatNotes(this.lounge.group, SEATS, seatHeight);
+    // the snowy balcony: snowballs, snowmen and snowball fights
+    this.snowPlay = buildSnowPlay(this.scene, {
+      net: { send: (m) => this.net.send(m) }, audio: this.audio, colliders: this.colliders,
+      heard: (x, z) => (this.mode === 'lounge' ? this.heard(x, z) : { gain: 0, pan: 0 }),
+      onHitSelf: () => this.hitBySnow(),
+    });
     this.tea = buildTeaTables(this.lounge.group);
     this.applyQuality();
     this.audio.musicResync = () => { this.musicT = 0; if (document.hidden) this.syncMusicNow(); };
@@ -291,6 +299,7 @@ export class App {
       else if (k === 'c') { e.preventDefault(); this.input.keys.clear(); this.hud.openBubble((t, done) => this.sendDraft(t, done)); }
       else if (k === 'l') this.hud.openOptions('identity');
       else if (k === 'v') this.cycleCamera();
+      else if (k === 'f') this.throwSnow();
       else if (k === 'n') { e.preventDefault(); this.noteKey(); }
     });
     window.addEventListener('keyup', (e) => {
@@ -323,7 +332,11 @@ export class App {
       if (e.button === 1) { e.preventDefault(); this.zoomHeld = true; c.setPointerCapture?.(e.pointerId); return; }
       if (e.pointerType === 'mouse' && canLock) {
         if (!locked()) { const r = c.requestPointerLock({ unadjustedMovement: true }); r?.catch?.(() => c.requestPointerLock()); return; }
-        if (e.button === 0) this.clickAt(window.innerWidth / 2, window.innerHeight / 2);
+        if (e.button === 0) {
+          const s = this.self;
+          if (s && s.seat == null && onBalcony(s.x, s.z)) { const t = this.targetAt(window.innerWidth / 2, window.innerHeight / 2); if (!t || t.kind === 'none') { this.throwSnow(); return; } }
+          this.clickAt(window.innerWidth / 2, window.innerHeight / 2);
+        }
         return;
       }
       I.down = { x: e.clientX, y: e.clientY }; I.lastX = e.clientX; I.lastY = e.clientY; I.dragging = false;
@@ -372,7 +385,9 @@ export class App {
     const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera); ray.far = 40;
     const roots = [this.lounge.group, this.leanBean.avatar.root, this.leanBean.stool, this.cleaner.avatar.root, this.cleaner.bucket];
     for (const pl of this.players.values()) roots.push(pl.avatar.root);
-    const hit = ray.intersectObjects(roots, true).find((h) => h.object.visible && h.object.material?.blending !== THREE.AdditiveBlending && !h.object.isSprite);
+    const hits = ray.intersectObjects(roots, true).filter((h) => h.object.visible && h.object.material?.blending !== THREE.AdditiveBlending && !h.object.isSprite);
+    // look through the window glass (to the balcony beyond); the glass itself only if nothing's behind it
+    const hit = hits.find((h) => h.object !== this.lounge.glassMesh) || hits[0];
     if (!hit) return null;
     const p = hit.point, s = this.self;
     let o = hit.object; while (o && !o.userData.interact && !o.userData.playerId) o = o.parent;
@@ -464,6 +479,14 @@ export class App {
     if (!goal) return;
     ({ x: goal.x, z: goal.z } = clampWalk(goal.x, goal.z));
     if (s.seat != null) this.net.send({ t: 'stand' });
+    // between the lounge and the balcony: by way of the glass door
+    const out = (z) => z > ROOM.windowZ, D = BALCONY.door;
+    if (out(goal.z) !== out(s.z)) {
+      const near = { x: D.x, z: out(s.z) ? ROOM.windowZ + 0.9 : ROOM.windowZ - 1 }, far = { x: D.x, z: out(s.z) ? ROOM.windowZ - 1 : ROOM.windowZ + 0.9 };
+      this.walkTo(near, () => this.walkTo(far, () => this.walkTo(goal, null, 0.2), 0.3), 0.3);
+      this.marker.position.set(goal.x, 0.02, goal.z); // show where you're really going
+      return;
+    }
     this.walkTo(goal, null, 0.2);
   }
 
@@ -514,6 +537,7 @@ export class App {
     const on = (t, f) => n.addEventListener(t, (e) => f(e.detail));
     on('welcome', (m) => {
       this.selfId = m.id;
+      this.snowPlay.setSelf(m.id); this.snowPlay.setState(m.snow);
       this.lightsOff = !!m.lightsOff;
       this.tv = m.tv || null; this.tvOff = !!m.tvOff; this.tvScreen.set(this.tv, this.net.now(), this.tvOff);
       if (m.games) for (const [g, st] of Object.entries(m.games)) { this.games.setState(g, st); this.gamePanel.update(g, st); }
@@ -678,6 +702,7 @@ export class App {
       this.audio.sfx('paper');
       this.hud.notice('Your note is tucked into the seat. Whoever sits here next will find it.');
     });
+    on('snow', (m) => this.snowPlay.onMsg(m, this.net.now(), this.snowPeople()));
     on('emote', (m) => {
       if (m.id === this.selfId) return;
       const p = this.players.get(m.id); if (!p) return;
@@ -822,6 +847,63 @@ export class App {
     this.emote('sip');
     if (s.avatar.mug.fill <= 1 / SIPS + 0.001) setTimeout(() => this.hud.notice('That was the last of it. LeanBean will happily pour another.'), 2200);
   }
+  // ------------------------------------------------------------ snow
+  /** Everyone, for the snowballs and snowmen: { id, x, z, y, top, avatar, self }. */
+  snowPeople() {
+    const out = [];
+    const s = this.self;
+    if (s && this.mode === 'lounge' && s.seat == null) out.push({ id: this.selfId, x: s.x, z: s.z, y: (s.y || 0) + (s.avatar.body.jumpY || 0), top: s.avatar.body.topY || 1.85, avatar: s.avatar, self: true });
+    for (const p of this.players.values()) {
+      if (p.seat != null || p.away) continue;
+      const r = p.avatar.root.position;
+      out.push({ id: p.id, x: r.x, z: r.z, y: r.y + (p.avatar.body.jumpY || 0), top: p.avatar.body.topY || 1.85, avatar: p.avatar, self: false });
+    }
+    return out;
+  }
+  /** F (or the Throw button, or a click out on the balcony): throw a snowball where you're looking. */
+  throwSnow() {
+    const s = this.self; if (!s || this.mode !== 'lounge') return;
+    if (!onBalcony(s.x, s.z) || s.seat != null) { if (s.seat == null) this.hud.notice('Snowball fights happen out on the balcony - through the glass door.'); return; }
+    const now = performance.now();
+    if (now - (this.lastThrow || 0) < SNOW.throwGap) return;
+    this.lastThrow = now;
+    // aim: where the middle of the screen points - at someone, or the ground, or far away
+    const cam = this.camera, fwd = new THREE.Vector3(); cam.getWorldDirection(fwd);
+    let aim = null, best = 0.7;
+    for (const q of this.snowPeople()) {
+      if (q.self) continue;
+      const c = new THREE.Vector3(q.x, q.y + 1.2, q.z), rel = c.clone().sub(cam.position), along = rel.dot(fwd);
+      if (along < 1 || along > 30) continue;
+      const miss = rel.addScaledVector(fwd, -along).length();
+      if (miss < best) { best = miss; aim = c; }
+    }
+    if (!aim) {
+      const t = fwd.y < -0.02 ? (0 - cam.position.y) / fwd.y : Infinity;
+      aim = cam.position.clone().addScaledVector(fwd, Math.min(t, 24));
+    }
+    const hand = new THREE.Vector3(s.x, (s.y || 0) + 1.55, s.z);
+    let dx = aim.x - hand.x, dz = aim.z - hand.z, flat = Math.hypot(dx, dz);
+    if (flat < 1.5) { // aiming at your own feet: lob it ahead instead
+      const yaw = this.camMode === 'free' ? s.ry : this.cam.yaw + Math.PI;
+      dx = Math.sin(yaw); dz = Math.cos(yaw); flat = 1; aim.set(hand.x + dx * 8, 0.6, hand.z + dz * 8); dx *= 8; dz *= 8; flat = 8;
+    }
+    const v = SNOW.throwSpeed, g = SNOW.gravity, dy = aim.y - hand.y;
+    const disc = v ** 4 - g * (g * flat * flat + 2 * dy * v * v);
+    const ang = disc >= 0 ? Math.atan((v * v - Math.sqrt(disc)) / (g * flat)) : Math.PI / 4; // the flatter arc that gets there
+    const vel = new THREE.Vector3((dx / flat) * Math.cos(ang) * v, Math.sin(ang) * v, (dz / flat) * Math.cos(ang) * v);
+    s.ry = Math.atan2(dx, dz); // turn to throw
+    if (this.camMode !== 'free') this.cam.yaw = s.ry + Math.PI;
+    const from = hand.clone().addScaledVector(new THREE.Vector3(dx / flat, 0, dz / flat), 0.35);
+    s.avatar.playEmote('throw');
+    this.snowPlay.throwBall(from.x, from.y, from.z, vel);
+  }
+  /** A snowball got you: a splash of snow over the screen. */
+  hitBySnow() {
+    const el = document.getElementById('snow-splat'); if (!el) return;
+    el.style.setProperty('--sx', `${20 + Math.random() * 60}%`); el.style.setProperty('--sy', `${25 + Math.random() * 50}%`);
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  }
+
   emote(e) { if (!this.self) return; this.self.avatar.playEmote(e); this.net.send({ t: 'emote', e }); this.audio.sfx(e); this.cleaner.react(e, this.self); }
 
   /** How loud, and from which side, a sound at (x, z) is for us: quieter with distance. */
@@ -1211,6 +1293,14 @@ export class App {
 
   /** Keep the camera inside the space the character is in (the lounge, or the corridor). */
   clampCamera(v, s) {
+    if (s.z > ROOM.windowZ) { // out on the balcony: the camera stays outside, except looking back in through the door
+      const D = BALCONY.door;
+      const throughDoor = Math.abs(v.x - D.x) < D.w / 2 - 0.25 && v.y < D.h - 0.2;
+      v.x = THREE.MathUtils.clamp(v.x, -16, 16);
+      v.z = THREE.MathUtils.clamp(v.z, throughDoor ? ROOM.windowZ - 3 : ROOM.windowZ + 0.4, 26);
+      v.y = THREE.MathUtils.clamp(v.y, 0.4, v.z < 16.6 ? ROOM.ceilingY - 0.3 : 9);
+      return;
+    }
     if (inCorridor(s.x)) {
       v.x = THREE.MathUtils.clamp(v.x, -28.9, s.x > -21.5 ? -17.5 : -20.45);
       v.z = THREE.MathUtils.clamp(v.z, -8.4, -3.1);
@@ -1252,13 +1342,23 @@ export class App {
     this.leanBean.update(dt, crowd);
     this.cleaner.update(dt, phase * 1440, crowd);
     const doorMove = this.lounge.updateDoors(dt, this.cleaner.pos ? [...crowd, this.cleaner.pos] : crowd);
+    const bal = this.lounge.balcony;
+    bal.update(dt, env);
+    const balMove = bal.updateDoor(dt, crowd);
+    if (balMove && this.mode === 'lounge') this.audio.door(balMove === 'open', this.heard(bal.door.x, bal.door.z));
+    this.snowPlay.update(dt, this.net.now(), this.mode === 'lounge' ? this.snowPeople() : [], { doorOpen: bal.doorOpen });
+    if (this.self && this.mode === 'lounge') { // the Throw button shows out on the balcony
+      const out = onBalcony(this.self.x, this.self.z) && this.self.seat == null;
+      if (out !== this.throwShown) { this.throwShown = out; const b = document.querySelector('[data-emote="throw"]'); if (b) b.hidden = !out; }
+    }
     if (doorMove && this.mode === 'lounge') this.audio.door(doorMove === 'open', this.heard(this.lounge.door.x, this.lounge.door.z));
     // In the arrivals corridor the lounge music comes through the glass doors: muffled while
     // they are shut, opening up as they slide apart.
     {
       const me = this.mode === 'lounge' && this.self;
       const behind = me ? THREE.MathUtils.clamp((this.lounge.door.x - this.self.x) / 0.6, 0, 1) : 0;
-      this.audio.musicThroughGlass(behind * (1 - 0.9 * this.lounge.doorOpen));
+      const outside = me ? THREE.MathUtils.clamp((this.self.z - ROOM.windowZ - 0.1) / 0.6, 0, 1) : 0; // out on the balcony
+      this.audio.musicThroughGlass(Math.max(behind * (1 - 0.9 * this.lounge.doorOpen), outside * (1 - 0.6 * this.lounge.balcony.doorOpen)));
     }
     this.aircraft.update(now, this.clock, env, time);
     this.groundCrew.update(dt, now, this.clock, this.mode !== 'lounge' || !inCorridor(this.self?.x ?? 0));
@@ -1305,8 +1405,10 @@ export class App {
 
     // visitors
     if (this.self && this.mode === 'lounge') {
+      const px = this.self.x, pz = this.self.z;
       this.moveSelf(dt);
       const s = this.self;
+      if (s.seat == null) { this.snowPlay.afterMove(s, px, pz, this.net.now()); ({ x: s.x, z: s.z } = clampWalk(s.x, s.z)); }
       const seat = s.seat != null ? SEATS[s.seat] : null;
       s.avatar.root.position.set(s.x, s.y || 0, s.z);
       s.avatar.root.rotation.y = s.ry;

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { APRON, ROOM } from '../../../shared/config.js';
 import { asphalt, concrete, grass, runwayMarkings, buildingWindows, glowSprite } from './textures.js';
+import { buildTerminal } from './terminal.js';
 
 const G = APRON.groundY;
 
@@ -113,21 +114,9 @@ export function buildExterior() {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
     m.position.set(x, G + y + h / 2, z); m.castShadow = m.receiveShadow = true; group.add(m); return m;
   };
-  // the terminal itself continues to both sides
-  block(240, 12.6, 22, -151, 0, 0, 3, 0.5); // starts past the arrivals corridor (x < -31), so its windows don't show inside it
-  block(240, 12.6, 22, 142, 0, 0, 4, 0.5);
-  // piers reaching towards the taxiway
-  block(26, 8, 70, -110, 50, 0, 5, 0.35);
-  block(26, 8, 90, 150, 60, 0, 6, 0.35);
-  // jet bridges from our lounge facade to each gate
-  const bridgeMat = new THREE.MeshStandardMaterial({ color: 0xc9c6bf, roughness: 0.6, metalness: 0.2 });
-  for (const gte of APRON.gates) {
-    const side = Math.sign(gte.x);
-    const len = 22;
-    const br = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3, len), bridgeMat);
-    br.position.set(gte.x - side * 7, G + 4.2, ROOM.windowZ + 2 + len / 2); br.rotation.y = side * 0.18; br.castShadow = true; group.add(br);
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3, 0.6), mastMat); leg.position.set(gte.x - side * 5, G + 1.5, ROOM.windowZ + 2 + len * 0.8); group.add(leg);
-  }
+  // the terminal building (both storeys, roof, signs, piers) and the jet bridges: see terminal.js
+  const terminal = buildTerminal(group);
+  // (its two piers out towards the taxiway are in there too)
   // control tower
   const tower = new THREE.Group();
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(4, 5, 48, 16), bldg); shaft.position.y = 24; tower.add(shaft);
@@ -183,6 +172,7 @@ export function buildExterior() {
     for (const sp of mastHeads) sp.material.opacity = n * 0.9;
     apronLight.intensity = n * 600;
     for (const m of winMats) m.emissiveIntensity = 0.15 + n * 1.1;
+    terminal.update(env);
     cityMat.opacity = n * 0.85;
     towerBeacon.material.opacity = (Math.sin(t * 3) > 0.6 ? 1 : 0.1) * (0.3 + n * 0.7);
     hillMat.color.setRGB(0.31 - n * 0.24, 0.36 - n * 0.27, 0.35 - n * 0.24);

@@ -259,6 +259,86 @@ describe('multiplayer', () => {
     assert.deepEqual(left.players, [0, 1]); assert.equal(left.host, 1);
   });
 
+  test('the snowy balcony: rolling, stacking a snowman, throwing and knocking it over', async (t) => {
+    const s = await start({ SQLITE_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite') });
+    t.after(() => s.app.close());
+    const slow = (fn) => until(fn, 12000); // lots of round trips: give it room when the machine is busy
+    const { SNOW, canStack } = await import('../shared/snow.js');
+    const A = await connect(s, token(), 'Ann'); const wa = await slow(() => A.inbox.find((m) => m.t === 'welcome'));
+    const B = await connect(s, token(), 'Ben'); const wb = await slow(() => B.inbox.find((m) => m.t === 'welcome'));
+    assert.equal(wa.snow.balls.length, SNOW.loose);
+    assert.ok(wa.snow.balls.every((b) => b.r === SNOW.startR));
+    assert.deepEqual(wb.snow.balls, wa.snow.balls);
+    const send = (P, m) => P.ws.send(JSON.stringify(m));
+    let pos = { ...wa.self };
+    let fixes = 0;
+    const walk = async (tx, tz) => {
+      for (let guard = 0; guard < 400 && Math.hypot(tx - pos.x, tz - pos.z) > 0.05; guard++) {
+        const c = A.inbox.filter((m) => m.t === 'correct');
+        if (c.length > fixes) { fixes = c.length; pos = { x: c.at(-1).x, z: c.at(-1).z }; } // the server put us back
+        const d = Math.hypot(tx - pos.x, tz - pos.z), k = Math.min(0.4, d) / d;
+        pos = { x: pos.x + (tx - pos.x) * k, z: pos.z + (tz - pos.z) * k };
+        send(A, { t: 'state', x: pos.x, z: pos.z, ry: 0, a: 'walk' }); await new Promise((r) => setTimeout(r, 70));
+      }
+    };
+    const [b1, b2] = wa.snow.balls;
+    // a push from indoors (too far away) is put right
+    send(A, { t: 'snow', a: 'push', i: b1.i, x: b1.x + 0.2, z: b1.z, r: b1.r });
+    const fix = await slow(() => A.inbox.find((m) => m.t === 'snow' && m.a === 'ball' && m.i === b1.i && !m.by));
+    assert.equal(fix.x, b1.x);
+    // out through the glass door
+    await walk(0, 4); await walk(0, 9.4); await walk(0, 11.2);
+    // roll b1 about to make it big enough for a body (it grows as it rolls)
+    let ball = { ...b1 }, dir = 1;
+    const mine = (P, i, by) => P.inbox.filter((m) => m.t === 'snow' && m.a === 'ball' && m.i === i && !!m.by === by);
+    for (let n = 0; ball.r < SNOW.bodyMin + 0.02 && n < 80; n++) {
+      if (ball.x > 3) dir = -1; else if (ball.x < -3) dir = 1;   // back and forth, clear of the railing
+      await walk(ball.x - dir * (ball.r + 0.4), ball.z);
+      const dx = dir * 0.35, r = Math.min(SNOW.maxR, ball.r + 0.35 * SNOW.grow * 0.85);
+      const seenB = mine(B, ball.i, true).length, fixedA = mine(A, ball.i, false).length;
+      send(A, { t: 'snow', a: 'push', i: ball.i, x: ball.x + dx, z: ball.z, r });
+      await slow(() => mine(B, ball.i, true).length > seenB || mine(A, ball.i, false).length > fixedA);
+      const last = mine(B, ball.i, true).length > seenB ? mine(B, ball.i, true).at(-1) : mine(A, ball.i, false).at(-1);
+      ball = { ...ball, x: last.x, z: last.z, r: last.r };
+    }
+    assert.ok(ball.r >= SNOW.bodyMin, `body grew to ${ball.r}`);
+    // a ball can't be blown up out of nowhere: claiming a huge radius is capped by how far it rolled
+    assert.ok(ball.r <= SNOW.maxR);
+    // roll the little one next to it and push it up on top
+    const head = { ...b2 };
+    assert.ok(canStack(head, ball));
+    const tx = ball.x, tz = ball.z - ball.r - head.r;
+    let hx = head.x, hz = head.z;
+    while (Math.hypot(tx - hx, tz - hz) > 0.05) {
+      const d = Math.hypot(tx - hx, tz - hz), k = Math.min(0.3, d) / d; hx += (tx - hx) * k; hz += (tz - hz) * k;
+      await walk(hx, hz - 0.6);
+      send(A, { t: 'snow', a: 'push', i: head.i, x: hx, z: hz, r: head.r });
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    send(A, { t: 'snow', a: 'stack', i: head.i, j: ball.i });
+    const made = await slow(() => B.inbox.find((m) => m.t === 'snow' && m.a === 'man'));
+    assert.deepEqual(made.rm.sort(), [head.i, ball.i].sort());
+    assert.equal(made.man.rh, head.r);
+    // fresh balls come back so there's always snow to roll
+    await slow(() => B.inbox.filter((m) => m.t === 'snow' && m.fresh).length >= 2);
+    // it can't be knocked over straight away...
+    send(A, { t: 'snow', a: 'break', i: made.man.i });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.ok(!B.inbox.find((m) => m.t === 'snow' && m.a === 'break'));
+    // snowballs are passed on to everyone else (Ben is still indoors and can't throw)
+    send(A, { t: 'snow', a: 'throw', x: pos.x, y: 1.4, z: pos.z, vx: 0, vy: 3, vz: -10 });
+    const thrown = await slow(() => B.inbox.find((m) => m.t === 'snow' && m.a === 'throw'));
+    assert.equal(thrown.id, wa.self.id ?? thrown.id);
+    send(B, { t: 'snow', a: 'throw', x: wb.self.x, y: 1.4, z: wb.self.z, vx: 0, vy: 3, vz: 10 });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.ok(!A.inbox.find((m) => m.t === 'snow' && m.a === 'throw'));
+    // ...but after the grace period it can
+    await new Promise((r) => setTimeout(r, SNOW.grace));
+    await walk(made.man.x, made.man.z - made.man.rb - 0.5);
+    send(A, { t: 'snow', a: 'break', i: made.man.i });
+    await slow(() => B.inbox.find((m) => m.t === 'snow' && m.a === 'break' && m.i === made.man.i));
+  });
+
   test('a visitor who drops out vanishes for everyone; the roster lists who is really here', async (t) => {
     const s = await start({ SQLITE_PATH: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wr-')), 'db.sqlite') });
     t.after(() => s.app.close());

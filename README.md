@@ -170,6 +170,13 @@ A voxel Christmas tree with twinkling lights and presents stands by the coffee c
 the windows. Both live in `client/src/scene/festive.js`; remove the two `build…` calls in `app.js` to put them
 away after the holidays.
 
+A glass door in the middle of the window wall opens onto a snowy balcony (`client/src/scene/balcony.js`). Walk into
+a snowball to roll it and it grows; roll a smaller ball into a bigger one and it stacks into a snowman, which comes
+alive and asks "Do you wanna build a snowman?". Walk through one to knock it over, and press F (or click) to throw
+snowballs at each other. The server keeps every lounge's snow in step and checks each push (`shared/snow.js`,
+`server/room.js`); the rolling, snowmen and flying snowballs are in `client/src/snowPlay.js`. Outside, the lounge
+sits in a two-storey terminal with piers and jet bridges (`client/src/scene/terminal.js`).
+
 In front of the message wall, a little wooden stand with a garland counts down to New Year 2027 in orange LED digits
 (DD:HH:MM:SS IST, by the shared server clock, to midnight in the lounge's time zone). On New Year's Day it flashes
 HAPPY NEW YEAR 2027!, and from 2 January it's gone by itself (`client/src/scene/countdown.js`).

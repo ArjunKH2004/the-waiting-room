@@ -6,11 +6,14 @@ import { mergeStatic } from './mergeStatic.js';
 import { uiFont } from '../fonts.js';
 import { buildPiano } from './piano.js';
 import { buildGames } from './games.js';
+import { buildBalcony } from './balcony.js';
+import { BALCONY } from '../../../shared/snow.js';
 import { SEATS, ROOM, POINTS, TV, SOFA, TEAPOY } from '../../../shared/config.js';
 import { terrazzo, carpet, woodPanels, canvasTexture } from './textures.js';
 import { dotMatrixSign } from './dotMatrix.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { assetUrl } from '../api.js';
 
 const W = ROOM.halfWidth;          // half width (x)
@@ -59,7 +62,9 @@ export function buildLounge() {
   ceiling.rotation.x = Math.PI / 2; ceiling.position.set(0, H, midZ);
   add(ceiling, { receive: true });
   // Roof slab + canopy over the window so high sun does not flood the room.
-  box(W * 2 + 2, 0.6, depth + 6, M.frame, 0, H + 0.4, midZ + 2.5, { receive: false }); // 10 cm above the ceiling plane: coplanar faces flicker
+  // (its underside, seen from outside over the balcony, is the same pale soffit as the rest of the terminal's roof)
+  const soffit = new THREE.MeshStandardMaterial({ color: 0xd8d5ce, roughness: 0.8 });
+  { const roof = box(W * 2 + 2, 0.6, depth + 6, M.frame, 0, H + 0.4, midZ + 2.5, { receive: false }); roof.material = [M.frame, M.frame, M.frame, soffit, M.frame, M.frame]; } // 10 cm above the ceiling plane: coplanar faces flicker
 
   // Light strips across the ceiling.
   for (let x = -16; x <= 16; x += 4) box(0.32, 0.04, depth - 3, M.lightStrip, x, H - 0.03, midZ - 0.5, { cast: false });
@@ -146,23 +151,30 @@ export function buildLounge() {
   box(0.04, 0.12, 4, M.frame, -W + 0.02, 0.06, BACK + 2, { cast: false });
 
   // ---------------------------------------------------------- window wall
+  // A glass door in the middle of it leads out to the balcony (see balcony.js): the sill,
+  // the glass and the centre mullion stop either side of the doorway.
   const sillH = 0.35;
-  box(W * 2, sillH + SUB, 0.35, M.frame, 0, (sillH - SUB) / 2, WIN);
+  const DX = BALCONY.door.x, DW2 = BALCONY.door.w / 2, DH2 = BALCONY.door.h;
+  for (const [x0, x1] of [[-W, DX - DW2], [DX + DW2, W]]) box(x1 - x0, sillH + SUB, 0.35, M.frame, (x0 + x1) / 2, (sillH - SUB) / 2, WIN);
+  box(BALCONY.door.w, SUB, 0.35, M.frame, DX, -SUB / 2, WIN, { cast: false }); // under the threshold
   box(W * 2, 0.25 + TOP, 0.3, M.frame, 0, H - 0.14 + TOP / 2, WIN); // head frame runs up into the roof too
-  box(W * 2, 0.12, 0.2, M.frame, 0, 3.7, WIN); // transom
-  for (let x = -W; x <= W + 0.01; x += 4) box(0.14, H, 0.24, M.frame, x, H / 2, WIN);
+  for (const [x0, x1] of [[-W, DX - DW2], [DX + DW2, W]]) box(x1 - x0, 0.12, 0.2, M.frame, (x0 + x1) / 2, 3.7, WIN); // transom
+  for (let x = -W; x <= W + 0.01; x += 4) if (Math.abs(x - DX) > DW2 + 0.2) box(0.14, H, 0.24, M.frame, x, H / 2, WIN);
   // Glass: a faint tint layer plus a reflection layer that strengthens at night.
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x9fb7c0, transparent: true, opacity: 0.08, roughness: 0.05, metalness: 0, depthWrite: false });
   const reflectMat = new THREE.MeshStandardMaterial({ color: 0x000000, metalness: 1, roughness: 0.04, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMapIntensity: 0.1 });
-  const glassGeo = new THREE.PlaneGeometry(W * 2, H - sillH);
+  // three panes: left of the door, right of it, and above it
+  const panes = [[-W, DX - DW2, sillH, H], [DX + DW2, W, sillH, H], [DX - DW2, DX + DW2, DH2, H]];
+  const glassGeo = mergeGeometries(panes.map(([x0, x1, y0, y1]) => new THREE.PlaneGeometry(x1 - x0, y1 - y0).translate(-(x0 + x1) / 2, (y0 + y1) / 2, 0)));
+  // (translated by -x: the planes are turned to face into the room, which mirrors x)
   const glass = new THREE.Mesh(glassGeo, glassMat);
-  glass.position.set(0, sillH + (H - sillH) / 2, WIN + 0.02); glass.rotation.y = Math.PI; glass.renderOrder = 2;
+  glass.position.set(0, 0, WIN + 0.02); glass.rotation.y = Math.PI; glass.renderOrder = 2;
   group.add(glass);
   const reflect = new THREE.Mesh(glassGeo, reflectMat);
-  reflect.position.set(0, sillH + (H - sillH) / 2, WIN - 0.04); reflect.rotation.y = Math.PI; reflect.renderOrder = 3;
+  reflect.position.set(0, 0, WIN - 0.04); reflect.rotation.y = Math.PI; reflect.renderOrder = 3;
   group.add(reflect);
-  // Exterior facade below the lounge floor (visible when looking down).
-  box(W * 2 + 2, 5.4, 0.4, new THREE.MeshStandardMaterial({ color: 0x6e7378, roughness: 0.8 }), 0, -2.7, WIN + 0.2);
+  const balcony = buildBalcony(group, { M, colliders });
+  // (the building below the lounge floor, the rest of the terminal and its roof: scene/terminal.js)
 
   // ---------------------------------------------------------- columns
   const colGeo = new THREE.CylinderGeometry(0.35, 0.35, H, 20);
@@ -394,10 +406,10 @@ export function buildLounge() {
   }
 
   // the hundreds of plain, unmoving boxes and discs above become a few dozen meshes
-  mergeStatic(group, [reflect, glass, hourHand, minHand, screen, ...doorLeaves]);
+  mergeStatic(group, [reflect, glass, hourHand, minHand, screen, ...doorLeaves, ...balcony.leaves]);
 
   return {
-    group, colliders, boards, piano, games, tv, glass: { glassMat, reflectMat, reflect },
+    group, colliders, boards, piano, games, tv, balcony, glassMesh: glass, glass: { glassMat, reflectMat, reflect },
     lights: { points: lights, coffee: coffeeLight, strips: M.lightStrip, lamps: lampMat, downlights: downlightMat, ceiling: M.ceiling, fill },
     clock: { hourHand, minHand }, kioskScreen: screen,
     door: { x: wx, z: DZ },

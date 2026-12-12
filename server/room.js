@@ -11,6 +11,7 @@ import { MUSIC, musicPosition } from '../shared/music.js';
 import { newChess, chessMove } from '../shared/chess.js';
 import { parseYouTube } from '../shared/youtube.js';
 import { newLudo, ludoStart, ludoRoll, ludoMove, ludoLeave } from '../shared/ludo.js';
+import { SNOW, newSnow, topUpSnow, clampBall, canStack, grownRadius, onBalcony } from '../shared/snow.js';
 
 const GRACE_MS = 12_000;          // keep a dropped visitor in place this long
 const SILENT_MS = 40_000;
@@ -23,7 +24,7 @@ const ANIMS = new Set(['idle', 'walk', 'sit']);
 let nextId = 1;
 
 class Lounge {
-  constructor(id) { this.id = id; this.players = new Map(); this.seats = new Map(); this.music = null; this.lightsOff = false; this.tv = null; this.tvOff = false; this.games = { chess: newChess(), ludo: newLudo() }; }
+  constructor(id) { this.id = id; this.players = new Map(); this.seats = new Map(); this.music = null; this.lightsOff = false; this.tv = null; this.tvOff = false; this.games = { chess: newChess(), ludo: newLudo() }; this.snow = newSnow(); }
   get size() { return this.players.size; }
   send(msg, exceptId) {
     const data = JSON.stringify(msg);
@@ -176,6 +177,7 @@ export class World {
       stats: this.visitStats || null,
       music: lounge.music,
       games: lounge.games,
+      snow: this.publicSnow(lounge),
       lightsOff: lounge.lightsOff,
       tv: lounge.tv,
       tvOff: lounge.tvOff,
@@ -267,6 +269,7 @@ export class World {
       case 'cup': return this.onCup(p, msg);
       case 'profile': return this.onProfile(p, msg);
       case 'music': return this.onMusic(p, msg);
+      case 'snow': return this.onSnow(p, msg);
       case 'ping': return p.ws?.send(JSON.stringify({ t: 'pong', c: msg.c, s: Date.now() }));
       case 'leave': return this.detach(p, p.ws, { immediate: true });
       default: return undefined;
@@ -584,6 +587,71 @@ export class World {
       L.music = { base: m.base, startedAt: m.startedAt, paused: !!m.paused };
       L.send({ t: 'music', ...L.music }); // anyone who reconnected before it loaded
     } catch (e) { this.log.error?.(e); }
+  }
+
+  // ------------------------------------------------------------------ the snowy balcony
+  // Each browser rolls the balls its visitor pushes and reports where they went; the server
+  // checks that's believable, keeps the lounge's copy and passes it on. Snowmen are made (and
+  // knocked over) here, so everyone agrees on them. Thrown snowballs are only passed on: each
+  // browser flies them itself and works out what they hit.
+  publicSnow(L) {
+    const s = L.snow;
+    return { balls: s.balls.map(({ i, x, z, r }) => ({ i, x, z, r })), men: s.men.map(({ i, x, z, rb, rh, ry, at }) => ({ i, x, z, rb, rh, ry, at })) };
+  }
+  onSnow(p, msg) {
+    const L = p.lounge;
+    if (!L || p.seat != null || !msg || typeof msg !== 'object') return;
+    const st = L.snow, now = Date.now();
+    const num = (...v) => v.every(Number.isFinite);
+    const ball = (i) => st.balls.find((b) => b.i === i);
+    const near = (x, z, reach) => Math.hypot(p.x - x, p.z - z) <= reach;
+    const tell = (b) => p.ws?.send(JSON.stringify({ t: 'snow', a: 'ball', i: b.i, x: b.x, z: b.z, r: b.r })); // put them right
+    switch (msg.a) {
+      case 'push': {
+        const b = ball(msg.i);
+        if (!b || !num(msg.x, msg.z, msg.r)) return;
+        if (b.owner && b.owner !== p.id && now < b.ownedUntil) return tell(b); // someone else is rolling it
+        const moved = Math.hypot(msg.x - b.x, msg.z - b.z);
+        const at = clampBall(msg.x, msg.z, b.r);
+        if (moved > 4 || !near(at.x, at.z, b.r + 1.8)) return tell(b);
+        const r = Math.max(b.r, Math.min(msg.r, grownRadius(b.r, moved) + 0.01));
+        Object.assign(b, clampBall(at.x, at.z, r), { r: +r.toFixed(3), owner: p.id, ownedUntil: now + 800 });
+        b.x = +b.x.toFixed(2); b.z = +b.z.toFixed(2);
+        L.send({ t: 'snow', a: 'ball', i: b.i, x: b.x, z: b.z, r: b.r, by: p.id }, p.id);
+        return;
+      }
+      case 'stack': { // msg.i (the head) pushed up onto msg.j (the body)
+        const head = ball(msg.i), body = ball(msg.j);
+        if (!head || !body || head === body || !canStack(head, body)) return;
+        if (Math.hypot(head.x - body.x, head.z - body.z) > head.r + body.r + 0.5 || !near(body.x, body.z, body.r + 2.2)) return;
+        st.balls = st.balls.filter((b) => b !== head && b !== body);
+        // it faces whoever built it
+        const man = { i: st.next++, x: body.x, z: body.z, rb: body.r, rh: head.r, ry: +Math.atan2(p.x - body.x, p.z - body.z).toFixed(2), at: now, by: p.id };
+        st.men.push(man);
+        const melted = st.men.length > SNOW.maxMen ? st.men.shift().i : null;
+        L.send({ t: 'snow', a: 'man', man: { ...man }, rm: [head.i, body.i], melted, by: p.id });
+        for (const b of topUpSnow(st)) L.send({ t: 'snow', a: 'ball', i: b.i, x: b.x, z: b.z, r: b.r, fresh: true });
+        return;
+      }
+      case 'break': {
+        const man = st.men.find((m) => m.i === msg.i);
+        if (!man || now - man.at < SNOW.grace || !near(man.x, man.z, man.rb + 1.4)) return;
+        st.men = st.men.filter((m) => m !== man);
+        L.send({ t: 'snow', a: 'break', i: man.i, by: p.id });
+        for (const b of topUpSnow(st)) L.send({ t: 'snow', a: 'ball', i: b.i, x: b.x, z: b.z, r: b.r, fresh: true });
+        return;
+      }
+      case 'throw': {
+        if (!num(msg.x, msg.y, msg.z, msg.vx, msg.vy, msg.vz) || !onBalcony(p.x, p.z)) return;
+        if (now - (p.lastThrow || 0) < SNOW.throwGap * 0.8) return;
+        if (!near(msg.x, msg.z, 1.6) || msg.y < 0 || msg.y > 3.5 || Math.hypot(msg.vx, msg.vy, msg.vz) > SNOW.throwSpeed * 1.3) return;
+        p.lastThrow = now;
+        const r2 = (v) => +v.toFixed(2);
+        L.send({ t: 'snow', a: 'throw', id: p.id, x: r2(msg.x), y: r2(msg.y), z: r2(msg.z), vx: r2(msg.vx), vy: r2(msg.vy), vz: r2(msg.vz) }, p.id);
+        return;
+      }
+      default:
+    }
   }
 
   onCup(p, { on }) {

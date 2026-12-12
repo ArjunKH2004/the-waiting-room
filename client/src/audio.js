@@ -242,9 +242,10 @@ export class AudioEngine {
    * Santa's sleigh bells (a recording, public/sounds/sleigh-bells.mp3), while he flies past.
    * level 0..1 (how near he is; 0 = gone), at = seconds into the recording that matches
    * where he is in his pass, so everyone hears the same moment. Full level is half volume.
+   * rate = Doppler pitch (1 = as recorded, above 1 while he's coming towards you).
    * The file is only fetched the first time he comes.
    */
-  sleigh(level, at = 0) {
+  sleigh(level, at = 0, rate = 1) {
     if (!this.ctx) return;
     const S = (this.sleighS ||= { buf: null, loading: false, src: null, gain: null });
     const t = this.ctx.currentTime;
@@ -268,9 +269,11 @@ export class AudioEngine {
       src.connect(gain).connect(this.fxBus);
       src.start(t, at);
       src.onended = () => { if (S.src === src) S.src = null; };
-      Object.assign(S, { src, gain });
+      Object.assign(S, { src, gain, rate: 1 });
     }
     S.gain.gain.setTargetAtTime(0.5 * Math.min(1, level), t, 0.3);
+    rate = Math.max(0.5, Math.min(2, rate));
+    if (Math.abs(rate - (S.rate ?? 1)) > 0.002) { S.src.playbackRate.setTargetAtTime(rate, t, 0.08); S.rate = rate; } // only when it moves
   }
 
   /** Fade music down during announcements. */
@@ -988,6 +991,16 @@ export class AudioEngine {
         noise(0, 0.22, { f0: 500, f1: 180, vol: 0.28, attack: 0.008 }); break;
       case 'switch': // a chunky light switch
         tone(1800, 1200, 0, 0.02, { type: 'square', vol: 0.06, attack: 0.001 }); noise(0, 0.04, { type: 'bandpass', f0: 2400, q: 2, vol: 0.25, attack: 0.001 }); break;
+      // the snowy balcony
+      case 'snowThrow':   // a quick whoosh
+        noise(0, 0.18, { type: 'bandpass', f0: 700, f1: 2400, q: 1.1, vol: 0.18, attack: 0.03 }); break;
+      case 'snowHit':     // a soft "fwump" of snow
+        noise(0, 0.16, { f0: 1400, f1: 300, vol: 0.42, attack: 0.003 }); noise(0, 0.1, { type: 'highpass', f0: 2500, vol: 0.12, attack: 0.002 }); break;
+      case 'snowStack':   // the head set on with a soft crunch, and a little magic
+        noise(0, 0.14, { f0: 900, f1: 260, vol: 0.35, attack: 0.004 });
+        [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, f, 0.55 + i * 0.09, 0.3, { type: 'triangle', vol: 0.07 })); break;
+      case 'snowCrumble': // a snowman falling apart
+        for (let k = 0; k < 5; k++) noise(k * 0.06, 0.2, { f0: 1100 - k * 120, f1: 220, vol: 0.32 - k * 0.04, attack: 0.004 }); break;
       case 'stand':  // a lighter shuffle up
         noise(0, 0.14, { f0: 700, f1: 1100, vol: 0.14, attack: 0.02 }); break;
       default: return;

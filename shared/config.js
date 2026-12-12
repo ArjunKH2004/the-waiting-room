@@ -1,4 +1,6 @@
-// Values shared by the server and the client. Keep this file dependency-free.
+// Values shared by the server and the client. Keep this file dependency-free
+// (apart from snow.js, which is too).
+import { BALCONY } from './snow.js';
 
 export const LIMITS = {
   messageMax: 180,          // characters in a board message
@@ -27,6 +29,9 @@ export const WALK_AREAS = [
   { minX: ROOM.minX, maxX: ROOM.maxX, minZ: ROOM.minZ, maxZ: ROOM.maxZ }, // the lounge
   { minX: -20.6, maxX: ROOM.minX + 0.01, minZ: -7.55, maxZ: -3.95 },       // the doorway
   { minX: -28.7, maxX: -20.55, minZ: -8.3, maxZ: -3.2 },                  // the corridor
+  // the glass door in the middle of the window wall, and the snowy balcony beyond it
+  { minX: BALCONY.door.x - BALCONY.door.w / 2 + 0.32, maxX: BALCONY.door.x + BALCONY.door.w / 2 - 0.32, minZ: ROOM.maxZ - 0.01, maxZ: BALCONY.minZ + 0.26 },
+  { minX: BALCONY.minX + 0.3, maxX: BALCONY.maxX - 0.3, minZ: BALCONY.minZ + 0.25, maxZ: BALCONY.maxZ - 0.3 },
 ];
 /** The nearest walkable point to (x, z). */
 export function clampWalk(x, z) {

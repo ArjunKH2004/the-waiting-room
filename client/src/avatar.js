@@ -19,7 +19,7 @@ const FACE_LINGER = { happy: 6, sad: 8, tired: 6 };
 const HOT_FOR = 120, COOL_BY = 420;
 const JUMP_LINGER = 1.5;
 
-function textSprite(text, { size = 34, bg = 'rgba(20,22,25,0.72)', fg = '#f1ece2', maxW = 420, scale = 0.0042 } = {}) {
+export function textSprite(text, { size = 34, bg = 'rgba(20,22,25,0.72)', fg = '#f1ece2', maxW = 420, scale = 0.0042 } = {}) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
   g.font = uiFont(500, size);
