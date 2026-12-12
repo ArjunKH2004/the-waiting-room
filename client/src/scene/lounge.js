@@ -431,8 +431,8 @@ export function buildLounge() {
 function buildSeating(seats, M) {
   const meshes = [];
   const colliders = [];
-  const benches = seats.filter((s) => !s.stool && !s.piano && !s.game && !s.recline && !s.sofa && Math.abs(s.yaw % Math.PI) < 0.01);
-  const armchairs = seats.filter((s) => !s.stool && !s.piano && !s.game && !s.recline && !s.sofa && Math.abs(s.yaw % Math.PI) >= 0.01);
+  const benches = seats.filter((s) => !s.stool && !s.piano && !s.game && !s.recline && !s.sofa && !s.outdoor && Math.abs(s.yaw % Math.PI) < 0.01);
+  const armchairs = seats.filter((s) => !s.stool && !s.piano && !s.game && !s.recline && !s.sofa && !s.outdoor && Math.abs(s.yaw % Math.PI) >= 0.01);
   const recliners = seats.filter((s) => s.recline);
   const stools = seats.filter((s) => s.stool);
 

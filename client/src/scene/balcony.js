@@ -56,7 +56,7 @@ export function buildBalcony(group, { M, colliders }) {
   deck.rotation.x = -Math.PI / 2; deck.position.set(0, 0.012, cz); add(deck, false);
   box(W + 0.06, 0.1, 0.06, slab, 0, -0.35, Z1 + 0.27);                        // drip edge
   // steel brackets underneath, back to the facade
-  for (const x of [-6, -2, 2, 6]) {
+  for (let x = X0 + 1; x <= X1 - 0.9; x += 4) {
     const br = box(0.16, 0.16, 6.4, steel, x, -1.9, WIN + 3.1);
     br.rotation.x = -0.52;
   }
@@ -94,9 +94,9 @@ export function buildBalcony(group, { M, colliders }) {
   // snow along the foot of the window wall (but not across the doorway)
   for (const sx of [-1, 1]) for (let x = 1.9; x < X1 - 0.6; x += 0.8 + r() * 0.5) lump(sx * x, Z0 + 0.06, 0.4 + r() * 0.3, 0.08 + r() * 0.08, 0.2);
 
-  // two planters with little snowy firs, either side of the door
-  for (const sx of [-1, 1]) {
-    const x = sx * 3.3, z = Z0 + 0.7;
+  // planters with little snowy firs along the wall: either side of the door, and on down
+  for (const px of [-15, -9, -3.3, 3.3, 9, 15]) {
+    const x = px, z = Z0 + 0.7;
     box(0.9, 0.55, 0.9, pot, x, 0.275, z);
     box(0.94, 0.08, 0.94, snowLump, x, 0.58, z, false);
     [[0.75, 0.95], [0.58, 1.35], [0.4, 1.72], [0.22, 2.02]].forEach(([w, y]) => {
@@ -105,11 +105,11 @@ export function buildBalcony(group, { M, colliders }) {
     });
     colliders.push([x - 0.5, z - 0.5, x + 0.5, z + 0.5]);
   }
-  // a bench against the right-hand railing, cushioned with snow
-  {
-    const x = X1 - 0.55, z = Z1 - 3.2, L = 2.2;
+  // a bench against each end railing, cushioned with snow (their seats are in config.js)
+  for (const sx of [-1, 1]) {
+    const x = sx * (X1 - 0.55), z = Z1 - 3.2, L = 2.2;
     box(0.5, 0.06, L, wood, x, 0.45, z);
-    box(0.06, 0.5, L, wood, x + 0.24, 0.75, z);
+    box(0.06, 0.5, L, wood, x + sx * 0.24, 0.75, z);
     for (const s of [-1, 1]) box(0.46, 0.45, 0.06, steel, x, 0.225, z + s * (L / 2 - 0.15));
     const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, L - 0.1), snowLump); cushion.position.set(x, 0.53, z); add(cushion, false);
     colliders.push([x - 0.3, z - L / 2, x + 0.3, z + L / 2, 0.58]);
@@ -140,8 +140,7 @@ export function buildBalcony(group, { M, colliders }) {
 
   // ------------------------------------------------------------- lanterns and fairy lights
   const lanternGlow = new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffc46a, emissiveIntensity: 1.4 });
-  for (const s of [-1, 1]) {
-    const x = dx + s * (DW / 2 + 0.55);
+  for (const x of [dx - DW / 2 - 0.55, dx + DW / 2 + 0.55, -18, -12, -6.2, 6.2, 12, 18]) {
     box(0.26, 0.05, 0.26, steel, x, 2.41, WIN + 0.3, false);     // cap
     box(0.22, 0.04, 0.22, steel, x, 2.09, WIN + 0.3, false);     // base
     box(0.2, 0.28, 0.2, lanternGlow, x, 2.25, WIN + 0.3, false); // the lit glass
@@ -150,20 +149,18 @@ export function buildBalcony(group, { M, colliders }) {
   }
   const lamp = new THREE.PointLight(0xffcf8a, 0, 14, 1.6); lamp.position.set(dx, 2.6, WIN + 1.4); group.add(lamp);
   // warm fairy lights strung along the top rail
-  const bulbs = [];
-  const glow = glowSprite();
-  const cols = [0xffd36a, 0xff8a6b, 0x9fe0a8, 0x9cc3ff, 0xfff4dc];
+  // (two point clouds - the bulbs and their glow - so a hundred-odd bulbs are two draw calls)
+  const cols = [0xffd36a, 0xff8a6b, 0x9fe0a8, 0x9cc3ff, 0xfff4dc].map((c) => new THREE.Color(c));
   const run = [];
   for (let x = X0; x <= X1 + 0.01; x += 0.5) run.push([x, Z1]);
   for (let z = Z0 + 0.4; z < Z1; z += 0.5) { run.push([X0, z]); run.push([X1, z]); }
-  run.forEach(([x, z], i) => {
-    const c = cols[i % cols.length];
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), new THREE.MeshBasicMaterial({ color: c }));
-    b.position.set(x, railH + 0.17, z); group.add(b);
-    const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 }));
-    h.scale.set(0.32, 0.32, 1); h.position.copy(b.position); group.add(h);
-    bulbs.push({ h, k: i * 1.7 });
-  });
+  const NB = run.length, bPos = new Float32Array(NB * 3), bCol = new Float32Array(NB * 3), gCol = new Float32Array(NB * 3);
+  run.forEach(([x, z], i) => { bPos.set([x, railH + 0.17, z], i * 3); cols[i % cols.length].toArray(bCol, i * 3); });
+  const bGeo = new THREE.BufferGeometry(); bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3)); bGeo.setAttribute('color', new THREE.BufferAttribute(bCol, 3));
+  const gGeo = new THREE.BufferGeometry(); gGeo.setAttribute('position', bGeo.attributes.position); gGeo.setAttribute('color', new THREE.BufferAttribute(gCol, 3));
+  const bulbPts = new THREE.Points(bGeo, new THREE.PointsMaterial({ size: 0.07, vertexColors: true }));
+  const glowPts = new THREE.Points(gGeo, new THREE.PointsMaterial({ size: 0.34, map: glowSprite(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glowPts.renderOrder = 3; group.add(bulbPts, glowPts);
 
   let open = 0, want = false, t = 0;
   return {
@@ -183,7 +180,13 @@ export function buildBalcony(group, { M, colliders }) {
       const dark = 1 - (env?.daylight ?? 0);
       lamp.intensity = 6 * Math.max(0.15, dark);
       lanternGlow.emissiveIntensity = 0.4 + 1.2 * dark;
-      for (const b of bulbs) b.h.material.opacity = (0.25 + 0.35 * dark) * (0.75 + 0.25 * Math.sin(t * 1.3 + b.k));
+      // twinkle: additive glow, so dimming its colour fades it
+      const base = 0.25 + 0.35 * dark;
+      for (let i = 0; i < NB; i++) {
+        const k = base * (0.75 + 0.25 * Math.sin(t * 1.3 + i * 1.7));
+        gCol[i * 3] = bCol[i * 3] * k; gCol[i * 3 + 1] = bCol[i * 3 + 1] * k; gCol[i * 3 + 2] = bCol[i * 3 + 2] * k;
+      }
+      gGeo.attributes.color.needsUpdate = true;
     },
     door: { x: dx, z: WIN },
     /** How far open the door is, 0 (shut) to 1. */

@@ -289,18 +289,23 @@ describe('multiplayer', () => {
     // out through the glass door
     await walk(0, 4); await walk(0, 9.4); await walk(0, 11.2);
     // roll b1 about to make it big enough for a body (it grows as it rolls)
-    let ball = { ...b1 }, dir = 1;
     const mine = (P, i, by) => P.inbox.filter((m) => m.t === 'snow' && m.a === 'ball' && m.i === i && !!m.by === by);
-    for (let n = 0; ball.r < SNOW.bodyMin + 0.02 && n < 80; n++) {
-      if (ball.x > 3) dir = -1; else if (ball.x < -3) dir = 1;   // back and forth, clear of the railing
-      await walk(ball.x - dir * (ball.r + 0.4), ball.z);
-      const dx = dir * 0.35, r = Math.min(SNOW.maxR, ball.r + 0.35 * SNOW.grow * 0.85);
-      const seenB = mine(B, ball.i, true).length, fixedA = mine(A, ball.i, false).length;
-      send(A, { t: 'snow', a: 'push', i: ball.i, x: ball.x + dx, z: ball.z, r });
-      await slow(() => mine(B, ball.i, true).length > seenB || mine(A, ball.i, false).length > fixedA);
-      const last = mine(B, ball.i, true).length > seenB ? mine(B, ball.i, true).at(-1) : mine(A, ball.i, false).at(-1);
-      ball = { ...ball, x: last.x, z: last.z, r: last.r };
-    }
+    // roll a ball back and forth (clear of the railing) until it's at least `size`
+    const rollUp = async (start, size) => {
+      let ball = { ...start }, dir = 1;
+      for (let n = 0; ball.r < size && n < 80; n++) {
+        if (ball.x > 3) dir = -1; else if (ball.x < -3) dir = 1;
+        await walk(ball.x - dir * (ball.r + 0.4), ball.z);
+        const dx = dir * 0.35, r = Math.min(SNOW.maxR, ball.r + 0.35 * SNOW.grow * 0.85);
+        const seenB = mine(B, ball.i, true).length, fixedA = mine(A, ball.i, false).length;
+        send(A, { t: 'snow', a: 'push', i: ball.i, x: ball.x + dx, z: ball.z, r });
+        await slow(() => mine(B, ball.i, true).length > seenB || mine(A, ball.i, false).length > fixedA);
+        const last = mine(B, ball.i, true).length > seenB ? mine(B, ball.i, true).at(-1) : mine(A, ball.i, false).at(-1);
+        ball = { ...ball, x: last.x, z: last.z, r: last.r };
+      }
+      return ball;
+    };
+    const ball = await rollUp(b1, SNOW.bodyMin + 0.02);
     assert.ok(ball.r >= SNOW.bodyMin, `body grew to ${ball.r}`);
     // a ball can't be blown up out of nowhere: claiming a huge radius is capped by how far it rolled
     assert.ok(ball.r <= SNOW.maxR);
@@ -337,6 +342,16 @@ describe('multiplayer', () => {
     await walk(made.man.x, made.man.z - made.man.rb - 0.5);
     send(A, { t: 'snow', a: 'break', i: made.man.i });
     await slow(() => B.inbox.find((m) => m.t === 'snow' && m.a === 'break' && m.i === made.man.i));
+    // a small fresh ball can't be smashed (only big ones, by running into them)
+    const small = [...B.inbox].reverse().find((m) => m.t === 'snow' && m.fresh);
+    send(A, { t: 'snow', a: 'smash', i: small.i });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.ok(!B.inbox.find((m) => m.t === 'snow' && m.a === 'smash'));
+    // ...but once it's rolled big, it can
+    const big = await rollUp(small, SNOW.smashMin);
+    await walk(big.x - big.r - 0.5, big.z);
+    send(A, { t: 'snow', a: 'smash', i: big.i });
+    await slow(() => B.inbox.find((m) => m.t === 'snow' && m.a === 'smash' && m.i === big.i));
   });
 
   test('a visitor who drops out vanishes for everyone; the roster lists who is really here', async (t) => {

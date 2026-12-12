@@ -3,10 +3,10 @@
 // each browser says it did) and the client (which rolls the balls as you push them).
 // Dependency-free, like config.js.
 
-// The balcony beyond the window wall, through a glass door in the middle of it.
+// The balcony all along the window wall, through a glass door in the middle of it.
 export const BALCONY = {
   door: { x: 0, w: 2.4, h: 2.7 },              // door opening: centre x, width, height
-  minX: -8, maxX: 8, minZ: 10.35, maxZ: 18,    // where you can walk (inside the railing)
+  minX: -19, maxX: 19, minZ: 10.35, maxZ: 18,  // where you can walk (inside the railing): the lounge's whole window wall
   railH: 1.1,
 };
 
@@ -16,12 +16,13 @@ export const SNOW = {
   startR: 0.2,        // a fresh snowball (radius, m)
   maxR: 0.75,         // as big as they get
   grow: 0.06,         // radius gained per metre rolled (slower as it gets big)
-  loose: 4,           // keep at least this many loose balls lying about
-  maxBalls: 8,
-  maxMen: 3,          // the oldest melts when a fourth is built
+  loose: 6,           // keep at least this many loose balls lying about
+  maxBalls: 10,
+  maxMen: 4,          // the oldest melts when a fifth is built
   bodyMin: 0.34,      // a snowman's bottom ball must be at least this big...
   headMin: 0.4,       // ...and the head between these fractions of it
   headMax: 0.95,
+  smashMin: 0.32,    // run into a ball at least this big (radius) and it smashes
   grace: 4000,        // ms a new snowman stands before it can be knocked over
   throwSpeed: 13,     // m/s
   gravity: 9.8,

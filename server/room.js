@@ -633,6 +633,15 @@ export class World {
         for (const b of topUpSnow(st)) L.send({ t: 'snow', a: 'ball', i: b.i, x: b.x, z: b.z, r: b.r, fresh: true });
         return;
       }
+      case 'smash': { // ran into a big ball: it bursts
+        const b = ball(msg.i);
+        if (!b || b.r < SNOW.smashMin || !near(b.x, b.z, b.r + 1.4)) return;
+        if (b.owner && b.owner !== p.id && now < b.ownedUntil) return; // someone else is rolling it
+        st.balls = st.balls.filter((x) => x !== b);
+        L.send({ t: 'snow', a: 'smash', i: b.i, by: p.id });
+        for (const nb of topUpSnow(st)) L.send({ t: 'snow', a: 'ball', i: nb.i, x: nb.x, z: nb.z, r: nb.r, fresh: true });
+        return;
+      }
       case 'break': {
         const man = st.men.find((m) => m.i === msg.i);
         if (!man || now - man.at < SNOW.grace || !near(man.x, man.z, man.rb + 1.4)) return;

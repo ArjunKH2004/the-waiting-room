@@ -17,6 +17,7 @@ const WIN = ROOM.windowZ;
 const SNOWMAN_LINE = 'Do you wanna build a snowman?';
 const ROLL_SEND_MS = 100;
 
+const SMASH_SPEED = 3.4;  // faster than walking (2.4), i.e. running (4.4)
 const ballGeo = new THREE.IcosahedronGeometry(1, 3);
 const lumpGeo = new THREE.IcosahedronGeometry(1, 1);
 const coalGeo = new THREE.BoxGeometry(1, 1, 1);  // also the scarf end and the twigs, scaled
@@ -26,6 +27,19 @@ const scarfGeo = new THREE.TorusGeometry(0.82, 0.14, 6, 18);
 const splatGeo = new THREE.PlaneGeometry(0.42, 0.42);
 const scratch = new THREE.Vector3();
 
+/** A blocky boot print pressed into the snow, to match the blocky people: a square-toed sole
+ *  and a heel, drawn as pixels (and kept crisp, no smoothing), darker round the rim. */
+function footTexture() {
+  const c = document.createElement('canvas'); c.width = 8; c.height = 16;
+  const g = c.getContext('2d');
+  const rim = 'rgba(112,132,160,0.7)', mid = 'rgba(150,168,192,0.55)';
+  const block = (x, y, w, h) => { g.fillStyle = rim; g.fillRect(x, y, w, h); g.fillStyle = mid; g.fillRect(x + 1, y + 1, w - 2, h - 2); };
+  block(1, 0, 6, 9);   // sole (toe at the top)
+  block(2, 11, 4, 5);  // heel
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  return t;
+}
 function splatTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d');
@@ -192,6 +206,53 @@ export function buildSnowPlay(scene, { net, audio, colliders = [], heard = () =>
   }
 
   // ------------------------------------------------------------------ splats on the window
+  // ------------------------------------------------------------------ footprints
+  // Everyone out on the balcony leaves a trail of boot prints that slowly fill back in. They're
+  // one instanced mesh (a ring of FP_N prints, the oldest reused first), so it's one draw call.
+  const FP_N = 220, FP_LIFE = 90, FP_STEP = 0.42;
+  const fpMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.15, 0.3).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: footTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), FP_N);
+  fpMesh.frustumCulled = false; fpMesh.renderOrder = 1; group.add(fpMesh);
+  const fpBorn = new Float32Array(FP_N).fill(-1e9), fpRot = new Float32Array(FP_N), fpX = new Float32Array(FP_N), fpZ = new Float32Array(FP_N);
+  const fpM = new THREE.Matrix4(), fpQ = new THREE.Quaternion(), fpP = new THREE.Vector3(), fpS = new THREE.Vector3(), fpUp = new THREE.Vector3(0, 1, 0);
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < FP_N; i++) fpMesh.setMatrixAt(i, zero);
+  let fpNext = 0, fpClock = 0, fpFade = 0;
+  const walkers = new Map(); // id -> { x, z, left }
+  const putPrint = (i, k) => {
+    fpQ.setFromAxisAngle(fpUp, fpRot[i]); fpP.set(fpX[i], 0.016, fpZ[i]); fpS.setScalar(k);
+    fpMesh.setMatrixAt(i, k > 0 ? fpM.compose(fpP, fpQ, fpS) : zero);
+  };
+  function stepPrints(dt, people) {
+    fpClock += dt;
+    let changed = false;
+    for (const p of people) {
+      if (!onBalcony(p.x, p.z) || p.z < WIN + 0.3 || (p.y || 0) > 0.05) { walkers.delete(p.id); continue; }
+      const w = walkers.get(p.id);
+      if (!w) { walkers.set(p.id, { x: p.x, z: p.z, left: false, seen: fpClock }); continue; }
+      w.seen = fpClock;
+      const dx = p.x - w.x, dz = p.z - w.z, d = Math.hypot(dx, dz);
+      if (d < FP_STEP) continue;
+      if (d > 2) { w.x = p.x; w.z = p.z; continue; } // jumped (teleport, reconnect): no trail
+      const yaw = Math.atan2(dx, dz), side = w.left ? 1 : -1;
+      const i = fpNext; fpNext = (fpNext + 1) % FP_N;
+      fpX[i] = p.x + Math.cos(yaw) * side * 0.1; fpZ[i] = p.z - Math.sin(yaw) * side * 0.1;
+      fpRot[i] = yaw + Math.PI; fpBorn[i] = fpClock; putPrint(i, 1); // (+PI: the texture's toe is at -z)
+      w.x = p.x; w.z = p.z; w.left = !w.left; changed = true;
+    }
+    for (const [id, w] of walkers) if (fpClock - w.seen > 5) walkers.delete(id);
+    // fill back in: shrink away over their last 20 s (checked twice a second, not every frame)
+    if ((fpFade += dt) > 0.5) {
+      fpFade = 0;
+      for (let i = 0; i < FP_N; i++) {
+        const age = fpClock - fpBorn[i];
+        if (age < FP_LIFE - 20 || age > FP_LIFE + 1) continue;
+        putPrint(i, Math.max(0, (FP_LIFE - age) / 20)); changed = true;
+      }
+    }
+    if (changed) fpMesh.instanceMatrix.needsUpdate = true;
+  }
+
   const splatTex = splatTexture();
   const splats = [];
   function glassSplat(x, y, z) {
@@ -250,6 +311,13 @@ export function buildSnowPlay(scene, { net, audio, colliders = [], heard = () =>
           return;
         }
         case 'break': removeMan(m.i, true); return;
+        case 'smash': { // a big ball run into: it bursts
+          const b = removeBall(m.i); if (!b) return;
+          puff(b.x, b.r, b.z, Math.round(40 + b.r * 80), 2.4, 0.8);
+          for (let k = 0; k < 4 + Math.round(b.r * 8); k++) chunk(b.x + (Math.random() - 0.5) * b.r, 0.1 + Math.random() * b.r * 1.6, b.z + (Math.random() - 0.5) * b.r, 0.06 + Math.random() * b.r * 0.3);
+          audio.sfx('snowCrumble', heard(b.x, b.z));
+          return;
+        }
         case 'throw': {
           launch(m.id, m.x, m.y, m.z, m.vx, m.vy, m.vz);
           const who = people.find((p) => p.id === m.id);
@@ -281,7 +349,10 @@ export function buildSnowPlay(scene, { net, audio, colliders = [], heard = () =>
         const dx = b.x - s.x, dz = b.z - s.z, d = Math.hypot(dx, dz);
         if (d >= R || d < 1e-6) continue;
         const theirs = b.owner && b.owner !== selfId && now < b.ownedUntil;
-        if (ml > 1e-4 && !theirs && dx * mx + dz * mz > 0) {
+        // running (Shift) into a big one smashes it
+        if (ml > 1e-4 && !theirs && dx * mx + dz * mz > 0 && (s.speed || 0) > SMASH_SPEED && b.r >= SNOW.smashMin) {
+          if (!b.smashing) { b.smashing = true; net.send({ t: 'snow', a: 'smash', i: b.i }); setTimeout(() => { b.smashing = false; }, 1500); }
+        } else if (ml > 1e-4 && !theirs && dx * mx + dz * mz > 0) {
           // pushed: the ball rolls on ahead of you, steered a little towards where you're walking
           let ux = dx / d + (mx / ml) * 0.6, uz = dz / d + (mz / ml) * 0.6; const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
           let nx = s.x + ux * R, nz = s.z + uz * R;
@@ -435,6 +506,7 @@ export function buildSnowPlay(scene, { net, audio, colliders = [], heard = () =>
         f.m.rotation.x += dt * 8;
         if (done) { flying.splice(k, 1); if (done === 'gone') group.remove(f.m); else land(f, done === 'player' ? 'player' : done, hitId); }
       }
+      stepPrints(dt, people);
       // puffs
       let live = false;
       for (let i = 0; i < PN; i++) {

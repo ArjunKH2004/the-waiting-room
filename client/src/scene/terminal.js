@@ -150,7 +150,7 @@ export function buildTerminal(parent) {
     if (Math.abs(x) < ROOM.halfWidth + 1) continue; // the lounge's own canopy has its lights below
     const d = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 12), downMat); d.position.set(x, ROOF_Y - 0.02, EAVE_Z - 3); add(d, false);
   }
-  for (let x = -14; x <= 14; x += 7) { // over our balcony
+  for (let x = -18; x <= 18; x += 6) { // over our balcony
     const d = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 12), downMat); d.position.set(x, ROOF_Y - 0.02, EAVE_Z - 2); add(d, false);
   }
 

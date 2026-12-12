@@ -61,7 +61,7 @@ const QUALITY_KEY = 'wr.quality.v2';
 /** Volume by distance: full within `near` metres, fading smoothly to silence at `far`. */
 export const nearFar = (d, near, far) => { if (d <= near) return 1; if (d >= far) return 0; const k = (d - near) / (far - near); return (1 - k) * (1 - k) * (1 + 2 * k); };
 const seatHeight = (seat) => (!seat ? 0.45 : seat.h ?? (seat.stool ? 0.75 : Math.abs(seat.yaw % Math.PI) > 0.01 ? 0.5 : 0.45));
-const seatLabel = (seat) => (seat.sofa ? 'Sit on the sofa' : seat.recline ? 'Lie back' : seat.piano ? 'Play the piano' : seat.game ? `Sit down to play ${seat.game}` : seat.stool ? 'Sit at the counter' : 'Sit down');
+const seatLabel = (seat) => (seat.sofa ? 'Sit on the sofa' : seat.recline ? 'Lie back' : seat.piano ? 'Play the piano' : seat.game ? `Sit down to play ${seat.game}` : seat.stool ? 'Sit at the counter' : seat.outdoor ? 'Sit on the bench' : 'Sit down');
 
 export class App {
   constructor({ canvas, net, audio, clock, hud, timeZone = 'Asia/Kolkata' }) {

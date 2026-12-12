@@ -113,6 +113,13 @@ function buildSeats() {
   // Recliners by the window (where the gate desk used to be), facing the runway: you lie
   // back on them (seat.recline). You get on and off past the footrest.
   for (const x of [12.3, 13.8, 15.3, 16.8, 18.3]) seats.push({ id: seats.length, x, z: 6.0, yaw: 0, recline: true, h: 0.44, out: { x, z: 7.6 } });
+  // The snowy benches out on the balcony, one against each end railing, facing back along
+  // the deck: two places on each (seat.outdoor - the benches themselves are in balcony.js).
+  const bz = BALCONY.maxZ - 3.2;
+  for (const sx of [1, -1]) {
+    const bx2 = sx * (BALCONY.maxX - 0.6);
+    for (const dz of [-0.5, 0.5]) seats.push({ id: seats.length, x: bx2, z: bz + dz, yaw: -sx * Math.PI / 2, outdoor: true, h: 0.56, out: { x: +(bx2 - sx * 0.85).toFixed(2), z: bz + dz } });
+  }
   return seats;
 }
 export const SEATS = buildSeats();
@@ -153,7 +160,7 @@ export const dozeSeat = (s) => !!s && !s.game && !s.piano;
 /** Two seats side by side, facing the same way: whoever sits in them shares a pot of tea.
  *  (Stools at the coffee counter already have the counter, so they don't count.) */
 export function seatNeighbours(a, b) {
-  if (!a || !b || a === b || a.game || b.game || a.piano || b.piano || a.stool || b.stool) return false;
+  if (!a || !b || a === b || a.game || b.game || a.piano || b.piano || a.stool || b.stool || a.outdoor || b.outdoor) return false;
   if (Math.abs(a.yaw - b.yaw) > 0.01) return false;
   return Math.hypot(a.x - b.x, a.z - b.z) <= 1.6;
 }
