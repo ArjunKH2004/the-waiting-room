@@ -159,6 +159,12 @@ export function runOpening() {
     const enterBtn = root.querySelector('.op-enter');
     const soundBtn = root.querySelector('.op-sound');
     const touch = matchMedia('(pointer: coarse)').matches;
+    // Product Hunt's live badge (its upvote count updates); if their server can't be reached, leave no broken image
+    const phImg = root.querySelector('.op-ph img');
+    if (phImg) {
+      const hidePh = () => { phImg.closest('.op-ph').hidden = true; };
+      if (phImg.complete && !phImg.naturalWidth) hidePh(); else phImg.addEventListener('error', hidePh, { once: true });
+    }
     root.querySelector('.op-press').textContent = touch ? 'tap anywhere to begin' : 'press any key to begin';
     const soundLabel = () => { soundBtn.textContent = snd.on ? 'sound: on' : 'sound: off'; soundBtn.setAttribute('aria-pressed', String(snd.on)); };
     soundLabel();
@@ -281,6 +287,8 @@ export function runOpening() {
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target === soundBtn || e.target === skipBtn || e.target === enterBtn) { if (e.key === 'Enter' || e.key === ' ') return; }
+      if (e.key === 'Tab') return; // moving focus (to the Product Hunt badge, say) isn't a key to begin
+      if (e.target.closest?.('.op-ph') && e.key === 'Enter') return; // let the badge link open
       if (stage === 'start') { e.preventDefault(); begin(); return; }
       if (stage === 'letter') {
         if (e.key === 'Escape') { e.preventDefault(); skip(); }
@@ -290,7 +298,7 @@ export function runOpening() {
       if (stage === 'done' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); comeIn(); }
     };
     const onPointer = (e) => {
-      if (e.target.closest('button')) return;
+      if (e.target.closest('button, a')) return; // buttons and the Product Hunt badge do their own thing
       if (stage === 'start') begin();
       else if (stage === 'letter') hurry = true; // tap to finish the paragraph being typed
     };

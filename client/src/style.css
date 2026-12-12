@@ -473,6 +473,11 @@ body.ui-hidden #hud > #game-panel { visibility: visible; }
 .op-whisper { font-family: var(--type); font-size: clamp(20px, 2.2vw, 26px); margin: 6px 0 0; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8); }
 .op-press { font-family: var(--type); font-size: 17px; letter-spacing: 0.04em; color: rgba(246, 238, 221, 0.62); margin-top: 26px;
   animation: op-breathe 2.6s ease-in-out infinite; }
+/* the Product Hunt badge: quiet under the invitation, full strength on hover; it leaves with the start screen */
+.op-ph { display: block; margin-top: 34px; line-height: 0; opacity: 0.55; transition: opacity 0.3s ease; border-radius: 10px; }
+.op-ph img { width: 200px; height: auto; }
+.op-ph:hover, .op-ph:focus-visible { opacity: 1; }
+.op-ph:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
 @keyframes op-breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 
 /* stage two: the letter */
@@ -482,6 +487,7 @@ body.ui-hidden #hud > #game-panel { visibility: visible; }
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 52px, #000 120px, #000 calc(100% - 50px), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, transparent 52px, #000 120px, #000 calc(100% - 50px), transparent 100%); }
 .op-letter::-webkit-scrollbar { display: none; }
+.opening:not(.reading) .op-letter { pointer-events: none; } /* empty until the letter starts: let clicks reach the start screen */
 .op-p { max-width: 30em; margin: 0 0 0.9em; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); transition: opacity 1.2s ease; }
 .op-p.done { opacity: 0.56; }
 .op-p.op-last { font-size: 1.3em; margin-top: 1.3em; }

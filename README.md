@@ -2,6 +2,8 @@
 
 *Somewhere between where you are and where you want to be.*
 
+<a href="https://www.producthunt.com/products/the-waiting-room?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-the-waiting-room" target="_blank" rel="noopener noreferrer"><img alt="The Waiting Room - A quiet multiplayer space to meet, talk, and spend time. | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1356068&theme=neutral&t=1797081443954"></a>
+
 A browser-based, multiplayer 3D airport waiting lounge. Visitors put together their own character, sit, watch
 aircraft through the windows as the day turns to night, talk if they want to, and leave messages on a split-flap
 board for strangers who will arrive later. Messages are numbered, dated and kept permanently.
