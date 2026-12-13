@@ -1265,12 +1265,17 @@ export class App {
       return;
     }
     const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-    // Slide the camera in rather than through the floor or ceiling, so steep angles still work.
-    let d = dist;
-    if (dir.y < -0.01) d = Math.min(d, (target.y - 0.35) / -dir.y);
-    if (dir.y > 0.01) d = Math.min(d, (ROOM.ceilingY - 0.35 - target.y) / dir.y);
-    d = Math.max(0.9, d);
+    // Slide the camera in along its line of sight rather than through the floor, the ceiling, a
+    // wall or the window, so it stays behind you (just closer) at the edges of the room and balcony.
+    let d = Math.min(dist, this.cameraReach(target, dir, s));
+    d = Math.max(0.6, d);
     const want = target.clone().addScaledVector(dir, d);
+    // pulled in close by a wall or the glass: rise up a little and look down at you, rather than
+    // sit on your shoulder
+    if (d < dist - 0.2) {
+      const room = (s.z > ROOM.windowZ && want.z > 16.6 ? 9 : ROOM.ceilingY - 0.35) - want.y;
+      want.y += Math.max(0, Math.min((dist - d) * 0.15, 0.6, room));
+    }
     this.clampCamera(want, s);
     cam.position.lerp(want, Math.min(1, dt * 10));
     cam.lookAt(target);
@@ -1305,12 +1310,64 @@ export class App {
     this.hud.notice(names[this.camMode] + ' (V to change)');
   }
 
+  /** How far the camera can back away from `t` along `dir` and stay in the space you're in:
+   *  the lounge (up to the walls and the window), or the balcony (outside the glass - except
+   *  back in through the open door - and under the canopy, up to past the end railings). */
+  cameraReach(t, dir, s) {
+    const M = 0.3, eps = 1e-4;
+    const box = (x0, x1, y0, y1, z0, z1) => {
+      let d = Infinity;
+      if (dir.x > eps) d = Math.min(d, (x1 - t.x) / dir.x); else if (dir.x < -eps) d = Math.min(d, (x0 - t.x) / dir.x);
+      if (dir.y > eps) d = Math.min(d, (y1 - t.y) / dir.y); else if (dir.y < -eps) d = Math.min(d, (y0 - t.y) / dir.y);
+      if (dir.z > eps) d = Math.min(d, (z1 - t.z) / dir.z); else if (dir.z < -eps) d = Math.min(d, (z0 - t.z) / dir.z);
+      return Math.max(0, d);
+    };
+    const W = ROOM.windowZ, ceil = ROOM.ceilingY - M, EAVE = 16.6;
+    // pillars, the kiosk, plants... (and low things, if it would pass below their top)
+    const things = (d) => {
+      for (const [x0, z0, x1, z1, h] of this.colliders) {
+        const m = 0.15, a0 = x0 - m, a1 = x1 + m, b0 = z0 - m, b1 = z1 + m;
+        if (t.x > a0 && t.x < a1 && t.z > b0 && t.z < b1) continue; // standing in/at it
+        let lo = 0, hi = d;
+        for (const [o, v, mn, mx] of [[t.x, dir.x, a0, a1], [t.z, dir.z, b0, b1]]) {
+          if (Math.abs(v) < eps) { if (o < mn || o > mx) { lo = hi + 1; break; } continue; }
+          let e0 = (mn - o) / v, e1 = (mx - o) / v; if (e0 > e1) [e0, e1] = [e1, e0];
+          lo = Math.max(lo, e0); hi = Math.min(hi, e1);
+        }
+        if (lo <= hi && lo < d && (h == null || t.y + dir.y * lo < h + 0.15)) d = Math.max(0, lo - 0.05);
+      }
+      return d;
+    };
+    if (s.z > W) {
+      let d = box(-ROOM.halfWidth - 1.5, ROOM.halfWidth + 1.5, 0.4, 9, W + 0.35, 26);
+      // the railings (ends and front): only out past them while well above the top rail
+      // the railings: never out past the end ones (the rail would cut across the view); out
+      // past the front one only while well above it
+      for (const [o, v, lim, top] of [[t.x, dir.x, BALCONY.maxX - 0.2, Infinity], [t.x, dir.x, BALCONY.minX + 0.2, Infinity], [t.z, dir.z, BALCONY.maxZ - 0.2, BALCONY.railH + 0.9]]) {
+        const dr = (lim - o) / v;
+        if (v !== 0 && dr > 0 && dr < d && t.y + dir.y * dr < top) d = dr;
+      }
+      // the canopy over the balcony: no higher than its underside until past the eave
+      if (dir.y > eps) { const dc = (ceil - t.y) / dir.y; if (t.z + dir.z * dc < EAVE) d = Math.min(d, dc); }
+      // the window: only back in through the open door
+      if (dir.z < -eps) {
+        const dw = (W + 0.35 - t.z) / dir.z, D = BALCONY.door;
+        const px = t.x + dir.x * dw, py = t.y + dir.y * dw;
+        const door = Math.abs(px - D.x) < D.w / 2 - 0.25 && py < D.h - 0.2 && (this.lounge.balcony?.doorOpen ?? 0) > 0.6;
+        if (dw < d) d = door ? Math.min(d, box(-ROOM.halfWidth + M, ROOM.halfWidth - M, 0.4, D.h - 0.2, W - 3, 26)) : dw;
+      }
+      return things(d);
+    }
+    if (inCorridor(s.x) || s.x < -18.5) return box(-1e9, 1e9, 0.4, ceil, -1e9, 1e9); // corridor / west doorway: floor and ceiling here, clampCamera does the rest
+    return things(box(-ROOM.halfWidth + M, ROOM.halfWidth - M, 0.4, ceil, ROOM.backZ + M, W - M));
+  }
+
   /** Keep the camera inside the space the character is in (the lounge, or the corridor). */
   clampCamera(v, s) {
     if (s.z > ROOM.windowZ) { // out on the balcony: the camera stays outside, except looking back in through the door
       const D = BALCONY.door;
       const throughDoor = Math.abs(v.x - D.x) < D.w / 2 - 0.25 && v.y < D.h - 0.2;
-      v.x = THREE.MathUtils.clamp(v.x, -16, 16);
+      v.x = THREE.MathUtils.clamp(v.x, -ROOM.halfWidth - 1.5, ROOM.halfWidth + 1.5);
       v.z = THREE.MathUtils.clamp(v.z, throughDoor ? ROOM.windowZ - 3 : ROOM.windowZ + 0.4, 26);
       v.y = THREE.MathUtils.clamp(v.y, 0.4, v.z < 16.6 ? ROOM.ceilingY - 0.3 : 9);
       return;

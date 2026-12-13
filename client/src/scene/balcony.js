@@ -121,6 +121,10 @@ export function buildBalcony(group, { M, colliders }) {
   for (const s of [-1, 1]) box(0.16, ROOM.ceilingY, 0.3, M.frame, dx + s * (DW / 2 + 0.08), ROOM.ceilingY / 2, WIN);
   box(DW + 0.32, 0.16, 0.3, M.frame, dx, DH + 0.08, WIN);
   box(DW, 0.04, 0.36, M.frame, dx, 0.01, WIN, false); // threshold
+  // door stops on the inside face of the jambs and header: the leaves close against them (they
+  // reach 6 cm in behind each leaf's edge), so there's no slit of daylight round a shut door
+  for (const sx of [-1, 1]) box(0.22, DH + 0.16, 0.022, M.frame, dx + sx * (DW / 2 + 0.05), (DH + 0.16) / 2, WIN - 0.161, false);
+  box(DW + 0.32, 0.22, 0.022, M.frame, dx, DH + 0.05, WIN - 0.161, false);
   const doorGlass = new THREE.MeshStandardMaterial({ color: 0xbcd3db, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.2, depthWrite: false });
   const leaves = [];
   const LW = DW / 2 + 0.004, LH = DH - 0.02;
