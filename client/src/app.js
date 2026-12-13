@@ -216,6 +216,7 @@ export class App {
       net: { send: (m) => this.net.send(m) }, audio: this.audio, colliders: this.colliders,
       heard: (x, z) => (this.mode === 'lounge' ? this.heard(x, z) : { gain: 0, pan: 0 }),
       onHitSelf: () => this.hitBySnow(),
+      doorLeaves: () => this.lounge.balcony?.leaves || [],
     });
     this.tea = buildTeaTables(this.lounge.group);
     this.applyQuality();
@@ -301,6 +302,7 @@ export class App {
       else if (k === 'l') this.hud.openOptions('identity');
       else if (k === 'v') this.cycleCamera();
       else if (k === 'f') this.throwSnow();
+      else if (k === 'g') this.snowAngel();
       else if (k === 'n') { e.preventDefault(); this.noteKey(); }
     });
     window.addEventListener('keyup', (e) => {
@@ -847,7 +849,7 @@ export class App {
   }
 
   jump() {
-    const s = this.self; if (!s || s.seat != null || s.avatar.body.jumping) return;
+    const s = this.self; if (!s || s.seat != null || s.avatar.body.jumping || s.avatar.body.emote === 'angel') return;
     s.avatar.playEmote('jump'); this.net.send({ t: 'emote', e: 'jump' });
     this.audio.sfx('jump');
     this.cleaner.react('jump', s);
@@ -910,6 +912,13 @@ export class App {
     const from = hand.clone().addScaledVector(new THREE.Vector3(dx / flat, 0, dz / flat), 0.35);
     s.avatar.playEmote('throw');
     this.snowPlay.throwBall(from.x, from.y, from.z, vel);
+  }
+  /** G (or the Snow angel button): lie back in the snow and make an angel. Out on the balcony only. */
+  snowAngel() {
+    const s = this.self; if (!s || this.mode !== 'lounge' || s.seat != null) return;
+    if (!onBalcony(s.x, s.z) || s.z < ROOM.windowZ + 0.3) { this.hud.notice('Snow angels need snow - out on the balcony, through the glass door.'); return; }
+    if (s.avatar.body.emote === 'angel' || s.avatar.body.jumping) return;
+    this.emote('angel');
   }
   /** A snowball got you: a splash of snow over the screen. */
   hitBySnow() {
@@ -1420,7 +1429,7 @@ export class App {
     this.snowPlay.update(dt, this.net.now(), this.mode === 'lounge' ? this.snowPeople() : [], { doorOpen: bal.doorOpen });
     if (this.self && this.mode === 'lounge') { // the Throw button shows out on the balcony
       const out = onBalcony(this.self.x, this.self.z) && this.self.seat == null;
-      if (out !== this.throwShown) { this.throwShown = out; const b = document.querySelector('[data-emote="throw"]'); if (b) b.hidden = !out; }
+      if (out !== this.throwShown) { this.throwShown = out; for (const b of document.querySelectorAll('[data-emote="throw"], [data-emote="angel"]')) b.hidden = !out; }
     }
     if (doorMove && this.mode === 'lounge') this.audio.door(doorMove === 'open', this.heard(this.lounge.door.x, this.lounge.door.z));
     // In the arrivals corridor the lounge music comes through the glass doors: muffled while

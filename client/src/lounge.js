@@ -89,7 +89,7 @@ async function boot() {
     tvChanged: () => { if ($('tvdlg').open) tvStatus(); },
     peopleChanged: () => people.refresh(), archiveLive: (m) => archive.live(m),
   });
-  for (const b of document.querySelectorAll('[data-emote]')) b.onclick = () => { if (b.dataset.emote === 'sip') app.sip(); else if (b.dataset.emote === 'throw') app.throwSnow(); else app.emote(b.dataset.emote); b.blur(); };
+  for (const b of document.querySelectorAll('[data-emote]')) b.onclick = () => { if (b.dataset.emote === 'sip') app.sip(); else if (b.dataset.emote === 'throw') app.throwSnow(); else if (b.dataset.emote === 'angel') app.snowAngel(); else app.emote(b.dataset.emote); b.blur(); };
 
   // ---- Options: Identity & Appearance (changes apply live, a moment after the last click)
   let editor = null, applyTimer = 0;
@@ -128,9 +128,17 @@ async function boot() {
     return true;
   }
 
+  // Going in: fade to black, hold it a moment, then fade up on the lounge.
+  const FADE_MS = 600, HOLD_MS = 1750;
+  const fader = $('enter-fade');
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   async function enter() {
+    audio.start(); // (while the click still counts as a user gesture)
+    fader.classList.add('on'); await pause(FADE_MS);
+    try { await enterNow(); } finally { await pause(HOLD_MS); fader.classList.remove('on'); }
+  }
+  async function enterNow() {
     closeOpening(); // the starry sky gives way to the lounge
-    audio.start();
     app.enter({ name: profile?.name || '', look: profile.look });
     if (net.status === 'connected') net.send({ t: 'profile', name: profile.name || '', look: profile.look });
     else net.connect({ name: profile.name || '', look: profile.look });

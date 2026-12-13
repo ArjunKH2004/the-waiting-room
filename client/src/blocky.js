@@ -14,6 +14,7 @@ const D0 = {
   leg: [0.15, 0.34, 0.17], shoe: [0.18, 0.1, 0.24],
 };
 const SCALE0 = 1.15;
+export const ANGEL_LEN = 5.2; // seconds: lie back, sweep, get up
 const BOX_ORDER = ['px', 'nx', 'py', 'ny', 'pz', 'nz']; // BoxGeometry material order
 
 export class BlockyBody {
@@ -254,7 +255,8 @@ export class BlockyBody {
 
   playEmote(e) {
     if (e === 'jump') { if (!this.jumpY && this.sit < 0.1) this.jumpV = 4.9; return; } // about 1 m high
-    this.emote = e; this.emoteT = 0; this.emoteLen = e === 'throw' ? 0.7 : null;
+    this.emote = e; this.emoteT = 0; this.emoteLen = e === 'throw' ? 0.7 : e === 'angel' ? ANGEL_LEN : null;
+    this.angelCut = false; this.angelStamped = false;
   }
   /** A two-person action (handshake, highfive, fistbump, hug), played in step with a partner. */
   playCoop(kind, len) { this.emote = 'co:' + kind; this.emoteT = 0; this.emoteLen = len; }
@@ -469,6 +471,25 @@ export class BlockyBody {
       }
       if (t > len + 0.2) this.emote = null;
     }
+    // A snow angel: lie back flat in the snow, then sweep the arms up and down and the legs in
+    // and out, grinning. Walking off cuts it short (straight back up).
+    if (this.emote === 'angel') {
+      const len = ANGEL_LEN;
+      if (speed > 0.5 && this.emoteT < len - 0.8) { this.emoteT = len - 0.8; this.angelCut = true; }
+      const t = this.emoteT, ease = (u) => u * u * (3 - 2 * u);
+      const k = ease(Math.min(1, t / 0.7) * Math.min(1, Math.max(0, (len - t) / 0.8)));
+      const sweepOn = Math.min(1, Math.max(0, (t - 0.7) / 0.3)) * Math.min(1, Math.max(0, (len - 1 - t) / 0.3));
+      const sw = (0.5 - 0.5 * Math.cos((t - 0.7) * 3.6)) * sweepOn; // 0 (arms down, legs together) .. 1 (arms up, legs wide)
+      const lerp = THREE.MathUtils.lerp, lowY = this.D.torso[2] / 2 + 0.02;
+      this.hips.rotation.x = lerp(this.hips.rotation.x, -Math.PI / 2, k);
+      this.hips.position.y = lerp(this.hips.position.y, lowY, k);
+      this.hips.position.z = lerp(this.hips.position.z, -0.1, k);
+      this.chest.rotation.x = lerp(this.chest.rotation.x, 0, k);
+      this.head.rotation.x = lerp(this.head.rotation.x, -0.12 - 0.08 * sw, k);
+      for (const L of this.legs) { L.hip.rotation.x = lerp(L.hip.rotation.x, 0, k); L.hip.rotation.z = L.side * (0.05 + 0.5 * sw) * k; }
+      for (const A of this.arms) { A.sh.rotation.x = lerp(A.sh.rotation.x, 0, k); A.sh.rotation.z = lerp(A.sh.rotation.z, A.side * (0.35 + 2.3 * sw), k); }
+    } else if (this.angelPose) for (const L of this.legs) L.hip.rotation.z = 0;
+    this.angelPose = this.emote === 'angel';
     // The cup stays upright whatever the arm is doing (it hangs off the hand), and tips
     // towards the lips while sipping.
     if (this.holdingCup) {

@@ -15,40 +15,42 @@ export function buildExterior() {
 
   // ---------------------------------------------------------- ground
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshStandardMaterial({ map: grass(), roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = G - 0.05; ground.receiveShadow = true;
+  ground.rotation.x = -Math.PI / 2; ground.position.y = G - 0.25; // (well below the paving, so far off it can't show through) ground.receiveShadow = true;
   group.add(ground);
 
   const flat = (w, d, mat, x, z, y = 0) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
     m.rotation.x = -Math.PI / 2; m.position.set(x, G + y, z); m.receiveShadow = true; group.add(m); return m;
   };
+  // The paving is stacked in layers a few centimetres apart (apron, taxiway, links, runway,
+  // markings): seen from the lounge, 100-250 m away, anything closer than that flickers.
   // apron
-  flat(900, APRON.taxiwayZ - 20 - ROOM.windowZ + 12, new THREE.MeshStandardMaterial({ map: concrete(), roughness: 0.9 }), 0, (APRON.taxiwayZ - 20 + ROOM.windowZ) / 2 + 6, 0.01);
+  flat(900, APRON.taxiwayZ - 20 - ROOM.windowZ + 12, new THREE.MeshStandardMaterial({ map: concrete(), roughness: 0.9 }), 0, (APRON.taxiwayZ - 20 + ROOM.windowZ) / 2 + 6, 0);
   // taxiway (along x) and links
   const asph = new THREE.MeshStandardMaterial({ map: asphalt(), roughness: 0.95 });
-  flat(2400, 26, asph, 150, APRON.taxiwayZ, 0.02);
+  flat(2400, 26, asph, 150, APRON.taxiwayZ, 0.06);
   for (const [x, z0, z1] of [[-450, APRON.taxiwayZ, APRON.runwayZ], [800, APRON.taxiwayZ, APRON.runwayZ], [-1060, APRON.runwayZ, APRON.runwayZ + 700], [1300, APRON.runwayZ, APRON.runwayZ + 600]]) {
     const linkMat = new THREE.MeshStandardMaterial({ map: asphalt(8), roughness: 0.95 });
-    flat(28, z1 - z0, linkMat, x, (z0 + z1) / 2, 0.025);
+    flat(28, z1 - z0, linkMat, x, (z0 + z1) / 2, 0.1);
   }
   // runway
   const rwMat = new THREE.MeshStandardMaterial({ map: runwayMarkings(), roughness: 0.9 });
   rwMat.map.repeat.set(APRON.runwayLength / 260, 1);
-  flat(APRON.runwayLength, APRON.runwayWidth, rwMat, 0, APRON.runwayZ, 0.03);
+  flat(APRON.runwayLength, APRON.runwayWidth, rwMat, 0, APRON.runwayZ, 0.14);
   // threshold "piano keys"
   const white = new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.8 });
   for (const end of [-1, 1]) {
     for (let i = 0; i < 12; i++) {
       if (i === 5 || i === 6) continue;
-      flat(40, 1.8, white, end * (APRON.runwayLength / 2 - 40), APRON.runwayZ - 18 + i * 3.3, 0.04);
+      flat(40, 1.8, white, end * (APRON.runwayLength / 2 - 40), APRON.runwayZ - 18 + i * 3.3, 0.19);
     }
   }
   // yellow lead-in lines to the gates + taxiway centreline
   const yellow = new THREE.MeshBasicMaterial({ color: 0xd9ad2b });
-  flat(2400, 0.35, yellow, 150, APRON.taxiwayZ, 0.05);
+  flat(2400, 0.35, yellow, 150, APRON.taxiwayZ, 0.12);
   for (const gte of APRON.gates) {
-    flat(0.35, APRON.taxiwayZ - APRON.gateNoseZ, yellow, gte.x, (APRON.taxiwayZ + APRON.gateNoseZ) / 2, 0.05);
-    flat(8, 0.35, yellow, gte.x, APRON.gateNoseZ + 2, 0.05);
+    flat(0.35, APRON.taxiwayZ - APRON.gateNoseZ, yellow, gte.x, (APRON.taxiwayZ + APRON.gateNoseZ) / 2, 0.03);
+    flat(8, 0.35, yellow, gte.x, APRON.gateNoseZ + 2, 0.03);
   }
 
   // ---------------------------------------------------------- airfield lights (instanced)
@@ -125,14 +127,14 @@ export function buildExterior() {
   const roof = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 9.5, 1.2, 16), bldg); roof.position.y = 54.6; tower.add(roof);
   const towerBeacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xff2a1a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   towerBeacon.scale.set(6, 6, 1); towerBeacon.position.y = 57; tower.add(towerBeacon);
-  tower.position.set(-330, G, 70); tower.traverse((o) => { o.castShadow = true; });
+  tower.position.set(-330, G - 0.25, 70); tower.traverse((o) => { o.castShadow = true; });
   group.add(tower);
   // hangars across the runway
   const hangarMat = new THREE.MeshStandardMaterial({ color: 0x8d949a, roughness: 0.7, metalness: 0.3 });
   for (const [x, z] of [[500, 420], [640, 420], [-700, 440]]) {
     const hgeo = new THREE.CylinderGeometry(40, 40, 110, 24, 1, false, 0, Math.PI);
     const h = new THREE.Mesh(hgeo, hangarMat); h.rotation.z = Math.PI / 2; h.rotation.y = Math.PI / 2; h.scale.set(0.6, 1, 1);
-    h.position.set(x, G, z); h.castShadow = true; group.add(h);
+    h.position.set(x, G - 0.25, z); h.castShadow = true; group.add(h);
   }
 
   // ---------------------------------------------------------- horizon: hills + city lights

@@ -40,6 +40,32 @@ function footTexture() {
   t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
   return t;
 }
+/** A snow angel pressed into the snow, in the same blocky style as the boot prints: head at the
+ *  top, wings fanned out from the shoulders, a skirt where the legs swept in and out. */
+function angelTexture() {
+  const N = 24, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.beginPath(); g.arc(12, 4, 3.2, 0, Math.PI * 2); g.fill();                     // head
+  g.fillRect(9, 7, 6, 9);                                                          // body
+  for (const s of [-1, 1]) {                                                       // wings: arms swept from hip to over the head
+    g.beginPath(); g.moveTo(12 + s * 2.5, 8.5); g.arc(12 + s * 2.5, 8.5, 9.5, s < 0 ? Math.PI * 0.6 : -Math.PI * 0.42, s < 0 ? Math.PI * 1.42 : Math.PI * 0.4); g.closePath(); g.fill();
+  }
+  g.beginPath(); g.moveTo(9, 15); g.lineTo(15, 15); g.lineTo(21, 23.5); g.lineTo(3, 23.5); g.closePath(); g.fill(); // skirt
+  // blocky: solid pixels, a darker rim where the snow was pushed up
+  const im = g.getImageData(0, 0, N, N), d = im.data, on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 100;
+  const keep = []; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) keep.push(on(x, y));
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = (y * N + x) * 4;
+    if (!keep[y * N + x]) { d[i + 3] = 0; continue; }
+    const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const X = x + a, Y = y + b; return X < 0 || Y < 0 || X >= N || Y >= N || !keep[Y * N + X]; });
+    [d[i], d[i + 1], d[i + 2], d[i + 3]] = edge ? [112, 132, 160, 180] : [150, 168, 192, 130];
+  }
+  g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  return t;
+}
 function splatTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d');
@@ -59,7 +85,7 @@ function splatTexture() {
  * scene, net (send / now), audio, hud (notice, splat), selfId(), players (Map of remote
  * visitors, each with .avatar.root), colliders (the lounge's, [x0,z0,x1,z1,h]).
  */
-export function buildSnowPlay(scene, { net, audio, colliders = [], heard = () => ({ gain: 1, pan: 0 }), onHitSelf = () => {} }) {
+export function buildSnowPlay(scene, { net, audio, colliders = [], heard = () => ({ gain: 1, pan: 0 }), onHitSelf = () => {}, doorLeaves = () => [] }) {
   const group = new THREE.Group(); group.name = 'snowPlay'; scene.add(group);
   const snowMat = new THREE.MeshStandardMaterial({ map: snowTexture([2, 2], 13), roughness: 0.9, emissive: 0xdfe8f2, emissiveIntensity: 0.12 });
   const coal = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.7 });
@@ -253,13 +279,56 @@ export function buildSnowPlay(scene, { net, audio, colliders = [], heard = () =>
     if (changed) fpMesh.instanceMatrix.needsUpdate = true;
   }
 
+  // ------------------------------------------------------------------ snow angels
+  // Lying back in the snow (the 'angel' emote) presses an angel into it: it shows as the arms and
+  // legs sweep, stays a couple of minutes, then fills back in. Each client sees the emote, so
+  // everyone gets the same angel without any extra messages.
+  const ANGEL_LIFE = 150, ANGEL_MAX = 8;
+  const angelTex = angelTexture(), angelGeo = new THREE.PlaneGeometry(1.75, 1.75).rotateX(-Math.PI / 2);
+  const angels = [], making = new Map(); // id -> the angel being pressed in now
+  function stepAngels(dt, people) {
+    for (const p of people) {
+      const b = p.avatar?.body, t = b?.emote === 'angel' ? b.emoteT : -1;
+      let a = making.get(p.id);
+      if (t < 0.6 || b.angelCut) { if (a) making.delete(p.id); continue; }
+      if (!a) {
+        if (b.angelStamped || !onBalcony(p.x, p.z) || p.z < WIN + 0.3) continue;
+        b.angelStamped = true;
+        const yaw = p.avatar.root?.rotation.y || 0;
+        const m = new THREE.Mesh(angelGeo, new THREE.MeshBasicMaterial({ map: angelTex, transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 }));
+        m.position.set(p.x - Math.sin(yaw) * 0.42, 0.017, p.z - Math.cos(yaw) * 0.42); m.rotation.y = yaw; m.renderOrder = 1;
+        group.add(m);
+        a = { m, life: ANGEL_LIFE, depth: 0 }; angels.push(a); making.set(p.id, a);
+        if (angels.length > ANGEL_MAX) { const o = angels.shift(); o.m.removeFromParent(); o.m.material.dispose(); }
+      }
+      a.depth = Math.max(a.depth, Math.min(1, (t - 0.6) / 3)); // deeper with each sweep
+    }
+    for (let k = angels.length - 1; k >= 0; k--) {
+      const a = angels[k]; a.life -= dt;
+      a.m.material.opacity = a.depth * Math.min(1, a.life / 30);
+      if (a.life <= 0) { a.m.removeFromParent(); a.m.material.dispose(); angels.splice(k, 1); }
+    }
+  }
+
   const splatTex = splatTexture();
   const splats = [];
+  /** A splat on the window - or, if it hit the shut balcony door, stuck to that door leaf so it
+   *  slides away with it when the door opens (instead of hanging in the air). */
   function glassSplat(x, y, z) {
     const m = new THREE.Mesh(splatGeo, new THREE.MeshBasicMaterial({ map: splatTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.95 }));
-    m.position.set(x, y, z); m.rotation.z = Math.random() * 6; m.renderOrder = 4; group.add(m);
-    splats.push({ m, life: 22 });
-    if (splats.length > 14) { const o = splats.shift(); group.remove(o.m); o.m.material.dispose(); }
+    m.rotation.z = Math.random() * 6; m.renderOrder = 4;
+    const leaf = Math.abs(x - BALCONY.door.x) < BALCONY.door.w / 2 + 0.05 && y < BALCONY.door.h
+      ? doorLeaves().find((l) => Math.abs(l.position.x - x) <= BALCONY.door.w / 4 + 0.05) : null;
+    let minY = 0.4;
+    if (leaf) {
+      leaf.updateWorldMatrix(true, false);
+      const at = leaf.worldToLocal(scratch.set(x, y, 0));
+      m.position.set(at.x, at.y, 0.035); // on the leaf's outer face
+      minY = 0.12 - leaf.position.y;     // (its own coordinates: no lower than the bottom rail)
+      leaf.add(m);
+    } else { m.position.set(x, y, z); group.add(m); }
+    splats.push({ m, life: 22, minY });
+    if (splats.length > 14) { const o = splats.shift(); o.m.removeFromParent(); o.m.material.dispose(); }
   }
 
   // ------------------------------------------------------------------ thrown snowballs
@@ -492,7 +561,8 @@ export function buildSnowPlay(scene, { net, audio, colliders = [], heard = () =>
           // the window (unless it's sailing through the open door)
           if (oz >= WIN + 0.05 && p.z < WIN + 0.05) {
             const inDoor = Math.abs(p.x - BALCONY.door.x) < BALCONY.door.w / 2 && p.y < BALCONY.door.h && (self?.doorOpen ?? 0) > 0.7;
-            if (!inDoor && Math.abs(p.x) < ROOM.halfWidth && p.y > 0.35 && p.y < ROOM.ceilingY) { p.z = WIN + 0.08; done = 'glass'; break; }
+            const atDoor = Math.abs(p.x - BALCONY.door.x) < BALCONY.door.w / 2 && p.y < BALCONY.door.h;
+            if (!inDoor && Math.abs(p.x) < ROOM.halfWidth && (p.y > 0.35 || atDoor) && p.y < ROOM.ceilingY) { p.z = atDoor ? WIN - 0.12 : WIN + 0.08; done = 'glass'; break; }
           }
           // the railing
           const onDeck = p.x > BALCONY.minX && p.x < BALCONY.maxX && p.z < BALCONY.maxZ && p.z > WIN;
@@ -507,6 +577,7 @@ export function buildSnowPlay(scene, { net, audio, colliders = [], heard = () =>
         if (done) { flying.splice(k, 1); if (done === 'gone') group.remove(f.m); else land(f, done === 'player' ? 'player' : done, hitId); }
       }
       stepPrints(dt, people);
+      stepAngels(dt, people);
       // puffs
       let live = false;
       for (let i = 0; i < PN; i++) {
@@ -532,9 +603,9 @@ export function buildSnowPlay(scene, { net, audio, colliders = [], heard = () =>
       // splats slide slowly down the glass and fade
       for (let k = splats.length - 1; k >= 0; k--) {
         const o = splats[k]; o.life -= dt;
-        o.m.position.y = Math.max(0.4, o.m.position.y - dt * 0.006);
+        o.m.position.y = Math.max(o.minY, o.m.position.y - dt * 0.006);
         o.m.material.opacity = Math.min(0.95, o.life / 4);
-        if (o.life <= 0) { group.remove(o.m); o.m.material.dispose(); splats.splice(k, 1); }
+        if (o.life <= 0) { o.m.removeFromParent(); o.m.material.dispose(); splats.splice(k, 1); }
       }
     },
   };

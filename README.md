@@ -174,7 +174,7 @@ A glass door in the middle of the window wall opens onto a snowy balcony that ru
 (`client/src/scene/balcony.js`), with a bench at each end and footprints left in the snow. Walk into
 a snowball to roll it and it grows; roll a smaller ball into a bigger one and it stacks into a snowman, which comes
 alive and asks "Do you wanna build a snowman?". Walk through one to knock it over (or run into a big ball to smash it), and press F (or click) to throw
-snowballs at each other. The server keeps every lounge's snow in step and checks each push (`shared/snow.js`,
+snowballs at each other. Press G to lie back and make a snow angel: the angel stays pressed in the snow for a while. The server keeps every lounge's snow in step and checks each push (`shared/snow.js`,
 `server/room.js`); the rolling, snowmen and flying snowballs are in `client/src/snowPlay.js`. Outside, the lounge
 sits in a two-storey terminal with piers and jet bridges (`client/src/scene/terminal.js`).
 

@@ -964,6 +964,10 @@ export class AudioEngine {
         noise(0.75, 0.32, { type: 'bandpass', f0: 1900, f1: 900, q: 1.6, vol: 0.13, attack: 0.04 });
         noise(1.25, 0.12, { type: 'bandpass', f0: 700, f1: 420, q: 1.2, vol: 0.09, attack: 0.01 });
         noise(1.95, 0.45, { type: 'bandpass', f0: 1200, f1: 500, q: 0.8, vol: 0.08, attack: 0.08 }); break;
+      case 'angel':  // flump back into the snow, then the soft swish of each sweep, and a happy little trill
+        noise(0.45, 0.3, { type: 'lowpass', f0: 700, f1: 220, vol: 0.3, attack: 0.01 });
+        for (const at of [1.15, 2.0, 2.9, 3.75]) noise(at, 0.5, { type: 'bandpass', f0: 2600, f1: 1500, q: 0.7, vol: 0.11, attack: 0.15 });
+        [784, 988, 1175].forEach((f, i) => tone(f, f, 1.6 + i * 0.09, 0.14, { type: 'triangle', vol: 0.1 })); break;
       case 'jump':   // springy "boing"
         tone(240, 560, 0, 0.16, { vol: 0.2 }); noise(0, 0.08, { f0: 900, vol: 0.08 }); break;
       // two-person actions: the sound lands when the hands meet

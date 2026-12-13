@@ -584,3 +584,8 @@ body.menu-in #intro .intro-card, body.menu-in #intro .intro-notes { animation: o
     radial-gradient(circle at calc(var(--sx, 50%) - 6vmin) calc(var(--sy, 50%) - 10vmin), rgba(245, 249, 255, 0.8) 0, rgba(245, 249, 255, 0) 2.5vmin); }
 #snow-splat.on { animation: snow-splat 1.8s ease-out forwards; }
 @keyframes snow-splat { 0% { opacity: 0; transform: scale(0.85); } 8% { opacity: 1; transform: scale(1); } 45% { opacity: 0.85; } 100% { opacity: 0; transform: translateY(3vh); } }
+
+/* Going into the lounge: fade to black, a pause, then fade up (lounge.js) */
+#enter-fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 100; transition: opacity 0.6s ease; }
+#enter-fade.on { opacity: 1; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { #enter-fade { transition-duration: 0.2s; } }

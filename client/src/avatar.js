@@ -9,7 +9,7 @@ import { DEFAULT_LOOK, validateLook } from '../../shared/avatar.js';
 // The face each emote wears (see pixelArt.js EXPRESSIONS); two-person emotes are all happy.
 const EMOTE_FACE = {
   wave: 'happy', nod: 'happy', dance: 'happy', jump: 'happy',
-  shrug: 'tired', sigh: 'sad', sip: 'happy',
+  shrug: 'tired', sigh: 'sad', sip: 'happy', angel: 'happy',
   handshake: 'happy', highfive: 'happy', fistbump: 'happy', hug: 'happy',
 };
 // How long (seconds) the face keeps that mood after the emote ends, before easing back to
