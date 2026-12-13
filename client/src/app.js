@@ -49,6 +49,7 @@ const TURN_SPEED = 2.6; // radians per second, A/D in the behind-the-character c
 // Camera tilt: down to almost straight overhead, up to looking well above you.
 const PITCH_MIN = -1.15, PITCH_MAX = 1.45;
 const SPRINT_SPEED = 4.4;  // hold Shift
+const INTERACT_RANGE = 6;   // m: how near you must be to use something (sit, read, play, talk...)
 const ZOOM_FOV = 20, NORMAL_FOV = 60; // hold the middle mouse button
 const CLICK_SLOP = 6;     // px a press may move and still count as a click
 const RADIUS = 0.3;
@@ -378,7 +379,19 @@ export class App {
 
   /** What is at a screen point (the crosshair when the mouse is captured)?
    *  Returns { kind, label, seat?, point } or null. */
+  /** What's under the pointer / crosshair, if you're close enough to use it: everything (seats,
+   *  LeanBean, the kiosk, the boards, the TV, the piano, the game tables, other people) is only
+   *  in reach from the same side of the window and within INTERACT_RANGE. Anything further
+   *  away is just somewhere to walk to. */
   targetAt(clientX, clientY) {
+    const t = this.rawTargetAt(clientX, clientY);
+    if (!t || t.kind === 'none' || t.kind === 'stand' || !t.point) return t;
+    const s = this.self, at = t.kind === 'coop' ? this.players.get(t.id) || t.point : t.point;
+    const outside = (z) => z > ROOM.windowZ;
+    if (outside(at.z) !== outside(s.z) || Math.hypot(at.x - s.x, at.z - s.z) > INTERACT_RANGE) return { kind: 'none', point: t.point, hit: t.hit || this._lastHit };
+    return t;
+  }
+  rawTargetAt(clientX, clientY) {
     if (this.mode !== 'lounge' || !this.self) return null;
     const rect = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
@@ -390,6 +403,7 @@ export class App {
     const hit = hits.find((h) => h.object !== this.lounge.glassMesh) || hits[0];
     if (!hit) return null;
     const p = hit.point, s = this.self;
+    this._lastHit = hit;
     let o = hit.object; while (o && !o.userData.interact && !o.userData.playerId) o = o.parent;
     if (o?.userData.playerId) { const pl = this.players.get(o.userData.playerId); if (pl) return this.coopTarget(pl, p); }
     if (o?.userData.interact === 'cleaner') return { kind: 'cleaner', label: 'Say hello to Ray (he keeps working)', point: p };
@@ -951,7 +965,7 @@ export class App {
     }
     if (best) return { kind: 'sit', seat: best, label: seatLabel(best) + (this.noteIn(best.id) ? ' - there is a note tucked into this seat' : '') };
     let near = null, nd = 1.6;
-    for (const pl of this.players.values()) { const dd = d(pl); if (pl.seat == null && dd < nd) { nd = dd; near = pl; } }
+    for (const pl of this.players.values()) { const dd = d(pl); if (pl.seat == null && dd < nd && (pl.z > ROOM.windowZ) === (s.z > ROOM.windowZ)) { nd = dd; near = pl; } }
     if (near) return this.coopTarget(near);
     if (s.z < -6.5 && Math.abs(s.x) < 6) return { kind: 'archive', label: 'Read every message' };
     if (s.z < -6.5 && s.x < -8) return { kind: 'lists', label: 'Read the latest and most upvoted messages' };
