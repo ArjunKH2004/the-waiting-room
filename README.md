@@ -203,6 +203,11 @@ pause or resume it, and everyone in the lounge hears the change, with a note say
 follows the shared clock. Only the song that's playing is downloaded. During announcements the music fades to 10%
 and back. Playlist: `shared/music.js`.
 
+**Menu theme.** From the first screen until you go into the lounge, a slowed Anistar City (Pokémon X and Y) plays
+with the same big-mall reverb baked in (`client/public/sounds/menu-theme.mp3`, 64 kbps). It fades in when the page
+starts (or on the first key or tap, where the browser won't play sound before that), follows the opening's
+"sound: on/off" switch, and fades out as the screen goes black on the way in (`client/src/ui/opening.js`).
+
 **LeanBean** is the barista at the coffee corner. They sit on a stool inside the counter, turn to whoever comes
 close, greet them, and brew a coffee when asked. LeanBean is not a visitor: they run locally in each browser and
 are never counted or shown on the people boards. They speak in a babbling, Animal Crossing-style voice, synthesised

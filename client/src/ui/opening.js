@@ -94,8 +94,57 @@ function typewriterSound() {
   };
 }
 
+// ------------------------------------------------------------------ menu theme
+// Music for the opening, from the first screen until you go into the lounge: it starts on its
+// own and fades in (or, where the browser won't play sound before you've touched the page, on
+// the first key or tap), and fades out on the way in. The reverb of a big shopping mall is
+// baked into the file. It follows the opening's "sound: on/off" switch.
+const MENU_VOL = 0.55, MENU_IN = 4, MENU_OUT = 1.6;
+let menu = null;
+function menuMusic(isOn) {
+  const el = new Audio(assetUrl('/sounds/menu-theme.mp3'));
+  el.loop = true; el.preload = 'auto'; el.crossOrigin = 'anonymous';
+  let ctx = null, gain = null, gone = false, playing = false;
+  try { const AC = window.AudioContext || window.webkitAudioContext; ctx = new AC(); gain = ctx.createGain(); gain.gain.value = 0; ctx.createMediaElementSource(el).connect(gain).connect(ctx.destination); }
+  catch { ctx = null; gain = null; el.volume = 0; }
+  // ramp the volume to v over sec seconds (with Web Audio; without it, by hand)
+  let fadeTimer = 0;
+  const ramp = (v, sec) => {
+    if (gain) { const t = ctx.currentTime, g = gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v, t + sec); return; }
+    clearInterval(fadeTimer); const from = el.volume, t0 = performance.now();
+    fadeTimer = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / (sec * 1000)); el.volume = from + (v - from) * k; if (k >= 1) clearInterval(fadeTimer); }, 50);
+  };
+  const tryPlay = () => {
+    if (gone || !isOn() || playing) return;
+    ctx?.resume?.().catch(() => {});
+    el.play().then(() => {
+      if (gone || (ctx && ctx.state !== 'running')) return; // still locked: wait for a key or tap
+      playing = true; ramp(MENU_VOL, MENU_IN); unhook();
+    }).catch(() => {});
+  };
+  const onGesture = () => tryPlay();
+  const unhook = () => { for (const ev of ['pointerdown', 'keydown', 'touchend']) removeEventListener(ev, onGesture, true); };
+  for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, onGesture, true);
+  ctx?.addEventListener?.('statechange', () => { if (ctx.state === 'running' && !playing && !el.paused) { playing = true; ramp(MENU_VOL, MENU_IN); unhook(); } });
+  tryPlay();
+  return {
+    /** The sound switch changed. */
+    sync() { if (gone) return; if (isOn()) { if (playing) ramp(MENU_VOL, 0.8); else tryPlay(); } else if (playing) ramp(0, 0.5); },
+    /** Going in: fade out, then let it go. */
+    fadeOut(sec = MENU_OUT) {
+      if (gone) return; gone = true; unhook();
+      if (!playing) { el.pause(); ctx?.close?.(); return; }
+      ramp(0, sec);
+      setTimeout(() => { el.pause(); el.removeAttribute('src'); el.load(); ctx?.close?.(); }, sec * 1000 + 200);
+    },
+  };
+}
+/** Fade the menu theme out (on the way into the lounge). */
+export function fadeOutMenuMusic(sec) { menu?.fadeOut(sec); menu = null; }
+
 /** Into the lounge: the starry sky fades out and the 3D view starts drawing again. */
 export function closeOpening() {
+  fadeOutMenuMusic();
   document.body.classList.remove('opening-on', 'sky-menu');
   const root = document.getElementById('opening');
   if (!root) return;
@@ -131,6 +180,7 @@ export function runOpening() {
   if (!root) return Promise.resolve();
   return new Promise((resolve) => {
     const snd = typewriterSound();
+    menu = menuMusic(() => snd.on);
     // ---- background: the painted night sky, moving
     const sky = root.querySelector('.op-sky');
     const webm = sky.canPlayType('video/webm; codecs="vp9"');
@@ -307,6 +357,6 @@ export function runOpening() {
     root.addEventListener('pointerdown', onPointer);
     skipBtn.onclick = (e) => { e.stopPropagation(); skip(); };
     enterBtn.onclick = (e) => { e.stopPropagation(); comeIn(); };
-    soundBtn.onclick = (e) => { e.stopPropagation(); snd.toggle(); if (snd.on) snd.wake(); soundLabel(); };
+    soundBtn.onclick = (e) => { e.stopPropagation(); snd.toggle(); if (snd.on) snd.wake(); soundLabel(); menu?.sync(); };
   });
 }
