@@ -170,6 +170,15 @@ A voxel Christmas tree with twinkling lights and presents stands by the coffee c
 the windows. Both live in `client/src/scene/festive.js`; remove the two `build…` calls in `app.js` to put them
 away after the holidays.
 
+**New Year fireworks** (`client/src/scene/fireworks.js`). At midnight on 1 January 2027 in the lounge's time zone,
+a ten-minute show goes up over the airfield, with a finale at the end. From then until the end of 5 January (real
+days), there are fireworks every in-world night (19:30 to 05:00), in waves. They're 8-bit: square pixel sparks in a
+NES-like palette (peonies, rings, willows, crackles, two-colour bursts) and chiptune sounds made in the browser
+(a stepped square-wave whistle, a crunchy noise bang, crackles), heard a moment late because sound takes time to
+cross the airfield, and muffled through the glass indoors. Each burst throws coloured light over the lounge, the
+balcony and the airfield. Every rocket comes from the shared clock, so everyone sees the same show. Add
+`?fireworks` to the page address to see them now.
+
 A glass door in the middle of the window wall opens onto a snowy balcony that runs the whole width of the lounge
 (`client/src/scene/balcony.js`), with a bench at each end and footprints left in the snow. Walk into
 a snowball to roll it and it grows; roll a smaller ball into a bigger one and it stacks into a snowman, which comes

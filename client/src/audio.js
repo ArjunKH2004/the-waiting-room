@@ -239,6 +239,57 @@ export class AudioEngine {
   }
 
   /**
+   * A firework, in 8-bit: 'launch' (a rising square-wave whistle), 'bang' (a burst of crunchy
+   * NES-style noise over a falling square thump) or 'crackle' (a bang, then a scatter of tiny
+   * pops). delay = seconds until it is heard (the sound's travel time), gain 0..1, pan -1..1,
+   * muffled = heard from indoors, through the glass. Under the Effects volume.
+   */
+  firework(kind, { delay = 0, gain = 1, pan = 0, muffled = false, rise = 2, seed = 0 } = {}) {
+    if (!this.ctx || this.settings.muted || gain < 0.02) return;
+    const ctx = this.ctx, t0 = ctx.currentTime + 0.02 + delay;
+    // a short-period noise: random levels held for 8 samples, as an old sound chip makes it
+    if (!this.chipNoise) {
+      const len = ctx.sampleRate, b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+      let v = 0; for (let i = 0; i < len; i++) { if (i % 8 === 0) v = Math.random() < 0.5 ? -1 : 1; d[i] = v; }
+      this.chipNoise = b;
+    }
+    // everything for this one goes through a filter (the glass) and a panner
+    const out = ctx.createGain(); out.gain.value = gain;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = muffled ? 900 : 9000;
+    out.connect(lp);
+    let tail = lp;
+    if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; tail = lp.connect(p); }
+    tail.connect(this.fxBus);
+    const sq = (f0, f1, at, dur, vol, step = 0) => { // a square wave sliding f0 -> f1, optionally in steps
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square';
+      if (step) { const n = Math.max(2, Math.round(dur / step)); for (let i = 0; i <= n; i++) o.frequency.setValueAtTime(f0 + (f1 - f0) * (i / n), at + (i / n) * dur); }
+      else { o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + dur); }
+      g.gain.setValueAtTime(vol, at); g.gain.setValueAtTime(vol, at + dur * 0.8); g.gain.linearRampToValueAtTime(0.0001, at + dur);
+      o.connect(g).connect(out); o.start(at); o.stop(at + dur + 0.02);
+    };
+    const hiss = (at, dur, vol, rate = 1, f = 6000) => { // chip noise with a fast decay
+      const src = ctx.createBufferSource(), g = ctx.createGain(), bp = ctx.createBiquadFilter();
+      src.buffer = this.chipNoise; src.playbackRate.value = rate; src.loop = true;
+      bp.type = 'lowpass'; bp.frequency.value = f;
+      g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      src.connect(bp).connect(g).connect(out); src.start(at, Math.random() * 0.5); src.stop(at + dur + 0.02);
+    };
+    if (kind === 'launch') {
+      sq(320, 1500, t0, Math.min(1.6, rise * 0.85), 0.035, 0.03); // the whistle, climbing in little steps
+      hiss(t0, 0.18, 0.08, 0.5, 2500);                            // the pop as it leaves the tube
+      return;
+    }
+    // the bang
+    hiss(t0, 0.9, 0.42, 0.35, 3800);
+    hiss(t0, 0.12, 0.3, 1, 9000);
+    sq(170, 38, t0, 0.32, 0.12);
+    if (kind === 'crackle') { // a scatter of tiny pops as the sparks flicker
+      let s = (seed * 9301 + 49297) % 233280; const r = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+      for (let i = 0; i < 16; i++) hiss(t0 + 0.9 + r() * 1.6, 0.035, 0.12 + r() * 0.08, 1.4, 9000);
+    }
+  }
+
+  /**
    * Santa's sleigh bells (a recording, public/sounds/sleigh-bells.mp3), while he flies past.
    * level 0..1 (how near he is; 0 = gone), at = seconds into the recording that matches
    * where he is in his pass, so everyone hears the same moment. Full level is half volume.

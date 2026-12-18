@@ -15,6 +15,7 @@ import { SplitFlap } from './scene/splitflap.js';
 import { Avatar, GROUND_SHADOW, blobMat } from './avatar.js';
 import { buildCountdown } from './scene/countdown.js';
 import { buildSanta } from './scene/santa.js';
+import { buildFireworks } from './scene/fireworks.js';
 import { buildChristmasTree, buildSnow, buildPillarLights } from './scene/festive.js';
 import { buildSnowPlay } from './snowPlay.js';
 import { BALCONY, SNOW, onBalcony } from '../../shared/snow.js';
@@ -206,6 +207,9 @@ export class App {
     this.tree = buildChristmasTree(this.lounge.group, this.colliders);
     this.countdown = buildCountdown(this.lounge.group, this.colliders, { timeZone: this.timeZone });
     this.santa = buildSanta(this.scene, { timeZone: this.timeZone, audio: this.audio, clock: this.clock });
+    // New Year fireworks: heard from where the camera is, only once you're in the lounge
+    this.fireworks = buildFireworks(this.scene, { timeZone: this.timeZone, audio: this.audio, clock: this.clock,
+      listener: () => (this.mode === 'lounge' ? this.camera.position : null) });
     this.snow = buildSnow(this.scene);
     this.pillarLights = buildPillarLights(this.lounge.group);
     this.weather = buildWeather(this.scene, { group: this.lounge.group, day: this.day, sky: this.day.sky, snow: this.snow,
@@ -1411,6 +1415,7 @@ export class App {
     this.tree.update(dt, env);
     this.countdown.update(now);
     this.santa.update(dt, now, this.mode === 'lounge' ? this.camera : null);
+    this.fireworks.update(dt, now, env, this.renderer, this.camera);
     this.pillarLights.update(dt, env);
     this.weather.update(dt, env);
     this.snow.update(dt, env);
