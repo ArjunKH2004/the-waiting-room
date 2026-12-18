@@ -14,7 +14,7 @@ import { watchForUpdates } from './updater.js';
 import { setupKiosk, setupArchive, setupPeople, setupSound, setupLeanBean, openDialog } from './ui/panels.js';
 import { MUSIC, formatStamp } from '../../shared/music.js';
 import { DEFAULT_CLOCK } from '../../shared/timeline.js';
-import { closeOpening, skyBackdrop, fadeOutMenuMusic } from './ui/opening.js';
+import { closeOpening, skyBackdrop, fadeOutMenuMusic, startMenuMusic } from './ui/opening.js';
 import { fillIntroNotes } from './ui/introNotes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -134,6 +134,7 @@ async function boot() {
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   async function enter() {
     audio.start(); // (while the click still counts as a user gesture)
+    audio.backToLounge();
     fadeOutMenuMusic(); // the menu theme fades with the picture
     fader.classList.add('on'); await pause(FADE_MS);
     try { await enterNow(); } finally { await pause(HOLD_MS); fader.classList.remove('on'); }
@@ -189,6 +190,8 @@ async function boot() {
     const seq = $('exit-seq'); seq.hidden = false; seq.classList.remove('done');
     requestAnimationFrame(() => seq.classList.add('on'));
     app.leave();                       // you leave the lounge for everyone straight away
+    audio.leaveLounge();               // the lounge's music and sounds fade out...
+    startMenuMusic();                  // ...and the menu theme fades back in
     setTimeout(() => {
       $('farewell').hidden = false;
       dropSky = skyBackdrop($('farewell')); // the starry night again, not the empty lounge

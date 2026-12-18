@@ -139,8 +139,17 @@ export function buildBalcony(group, { M, colliders }) {
     leaf.userData = { closedX, openX };
     group.add(leaf); leaves.push(leaf);
   }
-  // a sign over the door, inside
-  { const sign = dotMatrixSign('BALCONY ❄', 0.24, { color: '#f4c430' }); sign.position.set(dx, DH + 0.42, WIN - 0.2); sign.rotation.y = Math.PI; group.add(sign); }
+  // a sign over the door, just inside the glass: a slim dark box lit on both faces, so it reads
+  // from the lounge and from the balcony too
+  {
+    const SZ = WIN - 0.18, SD = 0.05;
+    const inside = dotMatrixSign('BALCONY ❄', 0.24, { color: '#f4c430' });
+    const w = inside.userData.width;
+    box(w + 0.06, 0.3, SD, M.frame, dx, DH + 0.42, SZ, false);
+    inside.position.set(dx, DH + 0.42, SZ - SD / 2 - 0.002); inside.rotation.y = Math.PI; group.add(inside);
+    const outside = new THREE.Mesh(inside.geometry, inside.material);
+    outside.position.set(dx, DH + 0.42, SZ + SD / 2 + 0.002); group.add(outside);
+  }
 
   // ------------------------------------------------------------- lanterns and fairy lights
   const lanternGlow = new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffc46a, emissiveIntensity: 1.4 });

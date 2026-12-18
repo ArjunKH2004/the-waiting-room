@@ -100,7 +100,9 @@ function typewriterSound() {
 // the first key or tap), and fades out on the way in. The reverb of a big shopping mall is
 // baked into the file. It follows the opening's "sound: on/off" switch.
 const MENU_VOL = 0.55, MENU_IN = 4, MENU_OUT = 1.6;
-let menu = null;
+let menu = null, menuOn = () => { try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch { return true; } };
+/** The menu theme again (after leaving the lounge): fades in, unless it's already playing. */
+export function startMenuMusic() { if (!menu) menu = menuMusic(menuOn); }
 function menuMusic(isOn) {
   const el = new Audio(assetUrl('/sounds/menu-theme.mp3'));
   el.loop = true; el.preload = 'auto'; el.crossOrigin = 'anonymous';
@@ -180,7 +182,8 @@ export function runOpening() {
   if (!root) return Promise.resolve();
   return new Promise((resolve) => {
     const snd = typewriterSound();
-    menu = menuMusic(() => snd.on);
+    menuOn = () => snd.on;
+    menu = menuMusic(menuOn);
     // ---- background: the painted night sky, moving
     const sky = root.querySelector('.op-sky');
     const webm = sky.canPlayType('video/webm; codecs="vp9"');

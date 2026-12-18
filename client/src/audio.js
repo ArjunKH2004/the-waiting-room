@@ -414,6 +414,22 @@ export class AudioEngine {
     return s;
   }
 
+  /** Leaving the lounge: all its sound (music, ambience, effects) fades out over sec seconds
+   *  and the song stops, so the goodbye screen has the menu theme to itself. */
+  leaveLounge(sec = 2.5) {
+    this.away = true;
+    if (!this.ctx) return;
+    this.master.gain.setTargetAtTime(0, this.ctx.currentTime, sec / 4);
+    clearTimeout(this.awayTimer);
+    this.awayTimer = setTimeout(() => { if (this.away && this.musicEl) { this.musicEl.pause(); this.musicTrack = -1; } }, sec * 1000);
+  }
+  /** Back into the lounge: its sound comes back (the song picks up where the shared clock is). */
+  backToLounge() {
+    if (!this.away) return;
+    this.away = false; clearTimeout(this.awayTimer);
+    this.apply();
+  }
+
   apply() {
     if (!this.ctx) return;
 
@@ -421,7 +437,7 @@ export class AudioEngine {
     const t = this.ctx.currentTime;
 
     this.master.gain.setTargetAtTime(
-      s.muted ? 0 : s.master,
+      s.muted || this.away ? 0 : s.master,
       t,
       0.1
     );

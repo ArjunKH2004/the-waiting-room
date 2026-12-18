@@ -82,6 +82,19 @@ for (const [name, makeEnv] of backends()) {
       await s.app.close();
     });
 
+    test('public stats: counts only, cacheable, and they follow new messages', async () => {
+      const s = await start(await makeEnv());
+      const before = await s.req('GET', '/api/stats');
+      assert.equal(before.status, 200);
+      assert.deepEqual(Object.keys(before.body).sort(), ['messages', 'visitors', 'visits', 'waitingNow']);
+      assert.equal(before.body.messages, 0);
+      assert.equal(before.body.waitingNow, 0);
+      await s.req('POST', '/api/messages', { token: token(), message: 'See you on the other side.' });
+      assert.equal((await s.req('GET', '/api/stats')).body.messages, 1);
+      const res = await fetch(s.base + '/api/stats');
+      assert.match(res.headers.get('cache-control') || '', /max-age=60/);
+    });
+
     test('personal information is held for review but still gets a serial', async () => {
       const s = await start(await makeEnv());
       const r = await s.req('POST', '/api/messages', { token: token(), message: 'call me 98470 12345' });

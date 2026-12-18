@@ -121,6 +121,22 @@ export function createCore({ env, db, secret, log = console, announcerStore }) {
       catch (e) { log.warn?.(`weather unavailable: ${e.message}`); return J(200, { kind: null }); }
     }
     if (p === '/api/visits' && m === 'GET') return J(200, { visits: world.publicVisits() });
+    // Public totals, for the maker's portfolio (kharjun.com) to show on the project card.
+    // Counts only: no names or anything else about any visitor.
+    if (p === '/api/stats' && m === 'GET') {
+      if (limits.reads.take(r.ip)) return J(429, { error: 'Too many requests.' });
+      let visits = world.visitStats;
+      if (!visits) {
+        try { visits = await db.visitStats?.(); if (visits) world.visitStats = visits; } catch (e) { log.warn?.(`visit stats unavailable: ${e.message}`); }
+      }
+      const messages = await db.stats();
+      return J(200, {
+        visitors: visits?.people ?? null, // different people (browsers) who have come in
+        visits: visits?.visits ?? null, // times anyone came in
+        messages: messages.total, // messages left on the board
+        waitingNow: world.counts().total, // in the lounge right now
+      }, { 'Cache-Control': 'public, max-age=60' });
+    }
     if (p === '/api/time' && m === 'GET') return J(200, { serverTime: Date.now() });
 
     // -- messages
